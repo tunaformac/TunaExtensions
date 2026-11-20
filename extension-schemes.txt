@@ -17,6 +17,7 @@ Messages2FAExtension
 MusicExtension
 MyMindExtension
 NotesExtension
+NotePlanExtension
 NotionExtension
 ObsidianExtension
 OpenTerminalHereExtension
