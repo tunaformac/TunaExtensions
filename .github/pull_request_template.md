@@ -6,7 +6,7 @@
 
 <!-- One line per rule from docs/extension-policy.md. Tick it, or write "n/a because …". -->
 
-- [ ] P1 Identity: bundle ID, folder, scheme, workspace, Makefile, README table
+- [ ] P1 Identity: bundle ID, folder, scheme, workspace, `extension-schemes.txt`, README table
 - [ ] P2 Licence & privacy: no per-extension LICENSE/PRIVACY.md; Privacy in README and STORE.md
 - [ ] P3 Global search: command/side-effect catalogs start at `.none`
 - [ ] P4 Launch cost: scans are light, bounded and time out; heavy work waits for browse

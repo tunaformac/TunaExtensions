@@ -268,15 +268,15 @@ its listing differs, `make ext-upload` and `make release` refresh the listing wi
 the package, and editing `STORE.md`, `CHANGELOG.md`, or `README.md` does not count as a source
 change for release-tag reuse. To backfill listings, commit the copy and run `make release-all`.
 
-Uploads require the selected extension, `.gitignore`, `Makefile`, `scripts/`, and `media/` to remain
-clean before and after packaging, including staged and untracked files. `release-all` applies that
-check across every extension and every tracked `Package.resolved`, after preparing all packages and
-again after all store preflights. A release also refuses an existing version tag that does not point
-to the captured release commit; a matching tag makes reruns safe. Packages use fixed timestamps and
-sorted ZIP entries, so rerunning from the same source produces the same bytes. Releases made before
-deterministic packaging are compared by their signed manifest and payload contents when their outer
-ZIP bytes differ; compiler-dependent packages may also reuse their immutable public bytes when the
-extension source still matches its annotated tag.
+Uploads require the selected extension, `.gitignore`, `Makefile`, `extension-schemes.txt`,
+`scripts/`, and `media/` to remain clean before and after packaging, including staged and untracked
+files. `release-all` applies that check across every extension and every tracked `Package.resolved`,
+after preparing all packages and again after all store preflights. A release also refuses an
+existing version tag that does not point to the captured release commit; a matching tag makes reruns
+safe. Packages use fixed timestamps and sorted ZIP entries, so rerunning from the same source
+produces the same bytes. Releases made before deterministic packaging are compared by their signed
+manifest and payload contents when their outer ZIP bytes differ; compiler-dependent packages may
+also reuse their immutable public bytes when the extension source still matches its annotated tag.
 
 The uploader sends private snapshots of the package and tracked listing media; media bytes
 come from the captured release commit rather than mutable worktree paths, and ignored `dist/store/`

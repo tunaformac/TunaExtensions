@@ -53,8 +53,8 @@ EXTENSIONS_ROOT="$(dirname "$TUNA_ROOT")/TunaExtensions"
 Copy the closest existing extension project, rename its product, scheme, source folder, declaration,
 and bundle identifier, then remove behavior that is not part of the approved design. Keep the new
 extension as a top-level `<Name>Extension` directory with the bundle ID
-`com.brnbw.tuna.plugins.<name>`, and register it in `TunaExtensions.xcworkspace`, the `Makefile`'s
-`EXTENSION_SCHEMES` and the README table (policy P1). Pin TunaKit consistently with the other
+`com.brnbw.tuna.plugins.<name>`, and register it in `TunaExtensions.xcworkspace`, on a line of its
+own in `extension-schemes.txt` (in folder order) and in the README table (policy P1). Pin TunaKit consistently with the other
 projects and use the shared repository scripts for building, testing, installation, and packaging.
 
 Local TunaKit builds copy an extension before changing it, leaving its checked-in project and

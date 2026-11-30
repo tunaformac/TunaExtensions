@@ -44,8 +44,8 @@ touched extension as an admission or an update, every risk-list hit with the dif
 use, permission APIs and plist keys, destructive actions, paths into other apps' storage, process
 launches, build scripts and new dependencies), and every changed path outside the extensions and
 their own media as `ci` (something CI executes) or `shared`, the same flags `scripts/review-queue`
-shows. An admission's own registration (its Makefile scheme, workspace entry and README row) is
-`reg`: expected, and not a risk. Its content rules are best effort and err towards flagging: a flag means "look
+shows. An admission's own registration (its line in `extension-schemes.txt`, workspace entry and
+README row) is `reg`: expected, and not a risk. Its content rules are best effort and err towards flagging: a flag means "look
 here", not "rejected". They skip test code, which isn't packaged: files the extension's Xcode
 project builds only in its test target (by target membership, not by name). A "process launch"
 is starting a process or loading code (`Process`, `posix_spawn`, `dlopen`, `Bundle.load()`,
@@ -76,9 +76,10 @@ extension that predates a rule should meet it in the code an update touches.
 ### P1 Identity
 
 The bundle ID is `com.brnbw.tuna.plugins.<name>`, the folder is `<Name>Extension`, and the scheme is
-named like the folder. The extension is registered in `TunaExtensions.xcworkspace`, in
-`EXTENSION_SCHEMES` in the `Makefile`, and in the README's extension table. Credit the author in the
-declaration's `metadata.author`, not in the bundle ID.
+named like the folder. The extension is registered in `TunaExtensions.xcworkspace`, as a line of its
+own in `extension-schemes.txt` (kept in folder order, which the `Makefile` reads as
+`EXTENSION_SCHEMES`), and in the README's extension table. Credit the author in the declaration's
+`metadata.author`, not in the bundle ID.
 
 *Why:* the bundle ID becomes the permanent store identity and the Keychain and defaults namespace;
 it can't change after the first release.
@@ -229,7 +230,7 @@ These changes always need the maintainer, even in an update to an admitted exten
   Accessibility…);
 - a new destructive action;
 - any change outside the extension's own folder and its own store media (this includes other
-  extensions' media, the workspace, the `Makefile` and the README table);
+  extensions' media, the workspace, the `Makefile`, `extension-schemes.txt` and the README table);
 - reading another app's private storage.
 
 Name every item that applies in the pull request. When unsure, list it.
