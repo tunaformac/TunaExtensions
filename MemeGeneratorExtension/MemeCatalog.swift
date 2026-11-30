@@ -118,7 +118,7 @@ public class MemeTemplatesCatalogBase: NSObject, Catalog, RescanSchedulingCatalo
 
   deinit {
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
-    // Disabling Make Meme drops this catalog; stop any thumbnail downloads it started.
+    // Unloading the extension drops this catalog; stop any thumbnail downloads it started.
     if mode == .browse { dependencies.thumbnails.cancelPrefetch() }
   }
 
@@ -138,6 +138,16 @@ public class MemeTemplatesCatalogBase: NSObject, Catalog, RescanSchedulingCatalo
       availabilityStatus = .normal
     }
     reportScanFinished()
+  }
+}
+
+/// Tuna keeps a disabled catalog alive and calls only this, so disabling Make Meme stops the
+/// thumbnail prefetch here, not in `deinit`.
+extension MemeTemplatesCatalogBase: RetainedCatalogStateReleasing {
+  public func releaseRetainedState() {
+    guard mode == .browse else { return }
+    dependencies.thumbnails.cancelPrefetch()
+    browseItem.reset()
   }
 }
 

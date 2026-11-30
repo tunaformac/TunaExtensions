@@ -306,6 +306,39 @@ final class MemeGeneratorExtensionTests: XCTestCase {
     XCTAssertFalse(dependencies.thumbnails.isPrefetching)
   }
 
+  @MainActor
+  func testDisablingMakeMemeStopsThumbnailPrefetch() async throws {
+    // Thumbnail requests never finish on their own, so the prefetch is still running when the
+    // catalog is disabled.
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [HangingThumbnailURLProtocol.self]
+    let session = URLSession(configuration: configuration)
+    let dependencies = MemeCatalogDependencies(
+      library: MemeTemplateLibrary(
+        client: MemeAPIClient(session: session),
+        directory: temporaryDirectory.appending(path: "templates", directoryHint: .isDirectory)),
+      thumbnails: MemeThumbnailCache(
+        directory: temporaryDirectory.appending(path: "thumbnails", directoryHint: .isDirectory),
+        session: session),
+      favorites: MemeFavorites(defaults: InMemoryFavoritesStore()),
+      providers: { [.memegen] })
+    let browse = MemeTemplatesBrowseCatalog(
+      definition: CatalogDefinition(
+        identifier: "memes.templates.browse", name: "Make Meme", enabledByDefault: true,
+        initialGlobalScope: .none, settings: []),
+      dependencies: dependencies)
+    _ = await MemeTemplatesCatalogBase.loadBrowseChildren(dependencies)
+    XCTAssertTrue(dependencies.thumbnails.isPrefetching, "precondition: prefetch running")
+
+    // What Tuna does when the user disables a catalog: the instance stays alive and only
+    // `releaseRetainedState()` is called.
+    (browse as AnyObject as? RetainedCatalogStateReleasing)?.releaseRetainedState()
+
+    XCTAssertFalse(dependencies.thumbnails.isPrefetching)
+    withExtendedLifetime(browse) {}
+    dependencies.thumbnails.cancelPrefetch()
+  }
+
   func testBrowseShowsWhichProviderFailedAlongsidePartialResults() async throws {
     MockURLProtocol.requestHandler = { request in
       if request.url?.host() == "api.imgflip.com" { return Self.response(request, status: 503, body: "") }
@@ -576,6 +609,23 @@ final class MemeGeneratorExtensionTests: XCTestCase {
     configuration.protocolClasses = [MockURLProtocol.self]
     return URLSession(configuration: configuration)
   }
+}
+
+/// Answers the template list and leaves every other request open until it is cancelled.
+private final class HangingThumbnailURLProtocol: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard request.url?.path() == "/templates/" else { return }
+    let (response, data) = MemeGeneratorExtensionTests.response(
+      request, body: MemeGeneratorExtensionTests.memegenJSON)
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: data)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
 }
 
 /// Favorites storage that never touches `~/Library/Preferences`.
