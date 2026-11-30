@@ -21,6 +21,21 @@ final class HueTLSTests: XCTestCase {
     XCTAssertEqual(server.applicationKeys, [Self.applicationKey])
   }
 
+  func testCredentialedPowerRequestRefusesRedirect() async throws {
+    let server = try HueTLSServer(identity: "leaf", redirectsPowerRequest: true)
+    defer { server.stop() }
+    let bridge = try await makeBridge(server: server)
+
+    do {
+      try await bridge.setPower(true, lightID: Self.lightID)
+      XCTFail("Expected the redirect response to be returned as an HTTP error.")
+    } catch HueError.http(let status) {
+      XCTAssertEqual(status, 307)
+    }
+
+    XCTAssertEqual(server.applicationKeys, [Self.applicationKey])
+  }
+
   func testCertificateFromWrongCAIsRejectedBeforeSendingApplicationKey() async throws {
     try await assertTrustRejected(identity: "leaf", anchor: "other")
   }
@@ -90,12 +105,14 @@ private enum HueTLSFixture {
 
 private final class HueTLSServer: Sendable {
   private let listener: NWListener
+  private let redirectsPowerRequest: Bool
   private let queue = DispatchQueue(label: "HueTLSTests")
   private let keys = OSAllocatedUnfairLock(initialState: [String]())
 
   var applicationKeys: [String] { keys.withLock { $0 } }
 
-  init(identity: String) throws {
+  init(identity: String, redirectsPowerRequest: Bool = false) throws {
+    self.redirectsPowerRequest = redirectsPowerRequest
     let tls = NWProtocolTLS.Options()
     sec_protocol_options_set_local_identity(
       tls.securityProtocolOptions, try HueTLSFixture.serverIdentity(identity)
@@ -141,8 +158,13 @@ private final class HueTLSServer: Sendable {
             keys.withLock { $0.append(key) }
           }
         }
-        let body = #"{"errors":[],"data":[{"rid":"00000000-0000-4000-8000-000000000011","rtype":"grouped_light"}]}"#
-        let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        let response: String
+        if redirectsPowerRequest, headers.hasPrefix("PUT /clip/v2/resource/grouped_light/") {
+          response = "HTTP/1.1 307 Temporary Redirect\r\nLocation: /redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        } else {
+          let body = #"{"errors":[],"data":[{"rid":"00000000-0000-4000-8000-000000000011","rtype":"grouped_light"}]}"#
+          response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        }
         connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
       } else if !complete && request.count < 16_384 {
         receiveRequest(from: connection, buffered: request)
