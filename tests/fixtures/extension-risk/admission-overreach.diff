@@ -26,16 +26,75 @@ index 0000000..89bb79c
 +</plist>
 diff --git a/NewExtension/New.xcodeproj/project.pbxproj b/NewExtension/New.xcodeproj/project.pbxproj
 new file mode 100644
-index 0000000..b3f4865
+index 0000000..e46e200
 --- /dev/null
 +++ b/NewExtension/New.xcodeproj/project.pbxproj
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,82 @@
 +// !$*UTF8*$!
 +{
 +	objects = {
++		B1 /* AcmeActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = R1 /* AcmeActions.swift */; };
++		B2 /* AcmeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = R2 /* AcmeClient.swift */; };
++		B3 /* AcmeTestData.swift in Sources */ = {isa = PBXBuildFile; fileRef = R3 /* AcmeTestData.swift */; };
++		B4 /* NewExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = R4 /* NewExtensionTests.swift */; };
++		R1 /* AcmeActions.swift */ = {isa = PBXFileReference; path = AcmeActions.swift; sourceTree = "<group>"; };
++		R2 /* AcmeClient.swift */ = {isa = PBXFileReference; path = AcmeClient.swift; sourceTree = "<group>"; };
++		R3 /* AcmeTestData.swift */ = {isa = PBXFileReference; path = AcmeTestData.swift; sourceTree = "<group>"; };
++		R4 /* NewExtensionTests.swift */ = {isa = PBXFileReference; path = NewExtensionTests.swift; sourceTree = "<group>"; };
++		G0 = {
++			isa = PBXGroup;
++			children = (
++				G1 /* . */,
++				R4 /* NewExtensionTests.swift */,
++			);
++			sourceTree = "<group>";
++		};
++		G1 /* . */ = {
++			isa = PBXGroup;
++			children = (
++				R1 /* AcmeActions.swift */,
++				R2 /* AcmeClient.swift */,
++				R3 /* AcmeTestData.swift */,
++			);
++			path = .;
++			sourceTree = "<group>";
++		};
++		S1 /* Sources */ = {
++			isa = PBXSourcesBuildPhase;
++			files = (
++				B1 /* AcmeActions.swift in Sources */,
++				B2 /* AcmeClient.swift in Sources */,
++				B3 /* AcmeTestData.swift in Sources */,
++			);
++		};
++		S2 /* Sources */ = {
++			isa = PBXSourcesBuildPhase;
++			files = (
++				B4 /* NewExtensionTests.swift in Sources */,
++			);
++		};
++		E1 /* AcmeExtension */ = {
++			isa = PBXNativeTarget;
++			buildPhases = (
++				S1 /* Sources */,
++			);
++			productType = "com.apple.product-type.framework";
++		};
 +		T1 /* NewExtensionTests */ = {
 +			isa = PBXNativeTarget;
++			buildPhases = (
++				S2 /* Sources */,
++			);
 +			productType = "com.apple.product-type.bundle.unit-test";
++		};
++		P0 /* Project object */ = {
++			isa = PBXProject;
++			mainGroup = G0;
++			projectDirPath = "";
++			targets = (
++				E1 /* AcmeExtension */,
++				T1 /* NewExtensionTests */,
++			);
 +		};
 +		A1 /* Release */ = {
 +			isa = XCBuildConfiguration;
@@ -51,6 +110,7 @@ index 0000000..b3f4865
 +			};
 +		};
 +	};
++	rootObject = P0 /* Project object */;
 +}
 diff --git a/README.md b/README.md
 index f62bf0e..8015d8f 100644

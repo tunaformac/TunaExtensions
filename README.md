@@ -154,7 +154,7 @@ releases routine updates without the maintainer:
 1. **Plan** (no secrets). `scripts/auto-release plan` picks every extension whose source version is
    newer than the store's. One is released only when it is already in the store, has an XCTest
    target, the push changed no shared files, and since the annotated tag of the store's version
-   there is no `scripts/extension-risk` hit and no merged change that touched the extension
+   there is no `scripts/extension-risk` hit (test-target code isn't scanned) and no merged change that touched the extension
    together with anything outside it. Arena, Brew, GitHub, Notes, Notion and Things have no test
    target yet, so they always need a manual release. The rest are listed in the job summary as **needs manual release**:
    review them and run `make release TARGET=<Extension>` here as before.

@@ -1,0 +1,13 @@
+diff --git a/AcmeExtension/AcmeTestData.swift b/AcmeExtension/AcmeTestData.swift
+index c115920..5222056 100644
+--- a/AcmeExtension/AcmeTestData.swift
++++ b/AcmeExtension/AcmeTestData.swift
+@@ -3,4 +3,8 @@ import Foundation
+ // Sample items for the "Try Acme" onboarding catalog; this ships with the extension.
+ enum AcmeTestData {
+   static let titles = ["First", "Second"]
++
++  static func reset(_ folder: URL) throws {
++    try FileManager.default.removeItem(at: folder.appendingPathComponent("Info.plist"))
++  }
+ }

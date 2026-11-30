@@ -46,7 +46,10 @@ launches, build scripts and new dependencies), and every changed path outside th
 their own media as `ci` (something CI executes) or `shared`, the same flags `scripts/review-queue`
 shows. An admission's own registration (its Makefile scheme, workspace entry and README row) is
 `reg`: expected, and not a risk. Its content rules are best effort and err towards flagging: a flag means "look
-here", not "rejected".
+here", not "rejected". They skip test code, which isn't packaged: files the extension's Xcode
+project builds only in its test target (by target membership, not by name). A "process launch"
+is starting a process or loading code (`Process`, `posix_spawn`, `dlopen`, `Bundle.load()`,
+`principalClass`); opening a `Bundle` just to read its identifier or Info.plist isn't.
 
 After a merge to main, the release workflow publishes an update on its own when CI (tests and
 `make lint-extensions`) has passed on that commit, the extension is already in the store and has
