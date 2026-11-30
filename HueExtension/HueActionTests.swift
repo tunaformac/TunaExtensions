@@ -6,6 +6,43 @@ import XCTest
 
 final class HueActionTests: XCTestCase {
   @MainActor
+  func testDeclarationResolvesHueCatalogsTypesAndDefaultActions() throws {
+    let hue = try HueExtension(bundle: Bundle(for: HueExtension.self))
+    let declaration = try XCTUnwrap(hue.declaration)
+    try declaration.validate()
+
+    XCTAssertEqual(hue.catalogIdentifiers, ["hue.groups"])
+    XCTAssertEqual(hue.actionCatalogIdentifiers, ["hue.actions"])
+    let groupRegistration = try XCTUnwrap(hue.registeredCatalogs.first)
+    let groupCatalog = groupRegistration.catalogType.init(definition: groupRegistration.definition)
+    XCTAssertTrue(groupCatalog is HueCatalog)
+
+    let actionRegistration = try XCTUnwrap(hue.registeredActionCatalogs.first)
+    let actionCatalog = actionRegistration.catalogType.init(definition: actionRegistration.definition)
+    let actionIDs = actionCatalog.actions.map(\.id)
+    XCTAssertEqual(actionIDs.sorted(), ["check-connection", "off", "on"])
+
+    let groupType = TypeID("com.tuna.type.hue-group")
+    let groupOnType = TypeID("com.tuna.type.hue-group-on")
+    let registeredTypes = hue.typeRegistrations.map(\.typeID)
+    XCTAssertEqual(registeredTypes.count, 2)
+    XCTAssertEqual(Set(registeredTypes), [groupType, groupOnType])
+    XCTAssertEqual(hue.typeRegistrations.first { $0.typeID == groupType }?.inheritsFrom, [.entity])
+    XCTAssertEqual(hue.typeRegistrations.first { $0.typeID == groupOnType }?.inheritsFrom, [groupType])
+
+    let rankings = hue.defaultActionRankings
+    XCTAssertEqual(rankings.count, 2)
+    XCTAssertEqual(Set(rankings.map(\.typeID)), Set(registeredTypes))
+    let expectedReferences = Set(actionIDs.map {
+      ActionReference(catalogIdentifier: actionCatalog.identifier, actionID: $0)
+    })
+    for ranking in rankings {
+      XCTAssertEqual(ranking.actions.count, expectedReferences.count, ranking.typeID.rawValue)
+      XCTAssertEqual(Set(ranking.actions), expectedReferences, ranking.typeID.rawValue)
+    }
+  }
+
+  @MainActor
   func testGroupStateRanksTheDefaultWithoutHidingEitherPowerAction() throws {
     let hue = try HueExtension(bundle: Bundle(for: HueExtension.self))
     let declaration = try XCTUnwrap(hue.declaration)
