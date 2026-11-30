@@ -14,6 +14,9 @@
       location = "group:CleanShotExtension/CleanShotExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:CloudShareExtension/CloudShareExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:FancyTextExtension/FancyTextExtension.xcodeproj">
    </FileRef>
    <FileRef
@@ -54,6 +57,9 @@
    </FileRef>
    <FileRef
       location = "group:SpotifyExtension/SpotifyExtension.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:StrongboxExtension/StrongboxExtension.xcodeproj">
    </FileRef>
    <FileRef
       location = "group:ThingsExtension/ThingsExtension.xcodeproj">

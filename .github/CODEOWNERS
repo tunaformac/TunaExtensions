@@ -1,0 +1,3 @@
+# Code owners. The maintainer owns everything and merges every pull request after the review
+# agent's review; contributors don't get write access (see docs/extension-policy.md).
+* @mikker

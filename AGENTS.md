@@ -25,10 +25,15 @@ caller's current directory.
 
 ## Tooling gates
 
+- Policy lint (rules P1–P14; `scripts/lint-extensions --help`): `make -C "$EXTENSIONS_ROOT" lint-extensions`
 - Release/path tooling only: `make -C "$EXTENSIONS_ROOT" test-release-scripts`
 - All extension unit tests: `make -C "$EXTENSIONS_ROOT" test-extensions`
 - Full test gate: `make -C "$EXTENSIONS_ROOT" test`
 - Release build of every extension: `make -C "$EXTENSIONS_ROOT"`
+- Risk-list hits in a range: `"$EXTENSIONS_ROOT/scripts/extension-risk" BASE HEAD`; what the release
+  workflow would publish: `"$EXTENSIONS_ROOT/scripts/auto-release" plan --before HEAD~1 --dry-run`
+- Reviewing a contributed pull request: `skills/review-extension-pr/SKILL.md`; open PRs and their
+  review state: `"$EXTENSIONS_ROOT/scripts/review-queue"`
 
 Use `./scripts/tuna-extension build|install --scheme <Scheme>` for one extension. Xcode commands
 belong behind `scripts/run-xcodebuild`; it retains complete logs under `build/xcodebuild`, uses

