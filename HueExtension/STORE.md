@@ -11,4 +11,4 @@ Turn Philips Hue rooms and zones on or off directly from Tuna. Search for a room
 
 To get started, run **Connect First Hue Bridge** and press the physical link button when prompted. You can also enter bridge details manually and connect multiple bridges.
 
-Requires a Philips Hue Bridge on the same network as your Mac. Automatic discovery uses Philips Hue’s discovery service. Light control goes directly to your bridge, and application keys are stored in macOS Keychain.
+Requires a Philips Hue Bridge on the same network as your Mac. Automatic discovery contacts `discovery.meethue.com` to find bridge IDs and addresses. Pairing, room and zone reads, and light control go directly to your bridge over HTTPS. Application keys stay in macOS Keychain and are sent only to the bridge they belong to.

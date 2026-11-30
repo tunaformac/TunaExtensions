@@ -31,4 +31,10 @@ See the [full walkthrough](https://bjesuiter.github.io/tuna-hue/how-it-works/) f
 
 ## Privacy
 
-Tuna Hue Control uses local network access to read rooms, zones, and light status from your Hue Bridge and send on/off commands. Automatic discovery contacts Philips Hue at `discovery.meethue.com` to find bridge addresses, including when recovering from a changed address. Bridge requests use HTTPS, and your bridge application keys are stored in macOS Keychain. [Full privacy details](PRIVACY.md)
+macOS may ask to give Tuna access to your local network so the extension can reach your Hue Bridge.
+
+- **Bridge discovery** contacts Philips Hue at `https://discovery.meethue.com` to find bridge IDs and local addresses. The extension may contact the same service to find a bridge after its saved address stops responding.
+- **Bridge access** uses local HTTPS to pair, read room and zone names and light status, and send on/off commands. Only your bridge receives the application key. Room and zone names stay on your local network.
+- **Local storage** keeps each bridge’s application key in macOS Keychain and its name, ID, address, and optional certificate file path in local settings. **Manage Hue Bridges → Disconnect** removes the saved connection and its key from your Mac.
+
+The extension includes no analytics or advertising.
