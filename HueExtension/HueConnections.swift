@@ -34,15 +34,11 @@ struct HueConnection: Codable, Equatable, Sendable {
 
 @MainActor
 enum HueConnections {
-  private static let legacy = CatalogSettingStore(
-    catalogIdentifier: Bundle(for: HueExtension.self).bundleIdentifier ?? "de.bjesuiter.tuna.hue"
+  private static let settings = CatalogSettingStore(
+    catalogIdentifier: Bundle(for: HueExtension.self).bundleIdentifier ?? "com.brnbw.tuna.plugins.hue"
   )
-  private static let legacyKey = CatalogSettingDefinition(
-    key: "ApplicationKey", type: .secret, label: "Application key", defaultValue: "",
-    description: "The application key from the single-bridge settings."
-  )
-  private static let recordsKey = legacy.key(for: "Bridges")
-  private static let service = "\(legacy.catalogIdentifier).bridges"
+  private static let recordsKey = settings.key(for: "Bridges")
+  private static let service = "\(settings.catalogIdentifier).bridges"
 
   @MainActor
   struct Access {
@@ -62,31 +58,8 @@ enum HueConnections {
   )
 
   static func records() throws -> [String: HueConnection] {
-    if let data = legacy.defaults.data(forKey: recordsKey) {
-      return try JSONDecoder().decode([String: HueConnection].self, from: data)
-    }
-
-    let record = HueConnection(
-      address: legacy.stringValue(for: "BridgeAddress", defaultValue: ""),
-      id: legacy.stringValue(for: "BridgeID", defaultValue: ""),
-      path: legacy.stringValue(for: "RootCAPath", defaultValue: "")
-    )
-    guard !record.id.isEmpty, !record.address.isEmpty else { return [:] }
-    switch legacy.readSecretValue(for: legacyKey) {
-    case .notFound: return [:]
-    case .found(let key):
-      let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !key.isEmpty else { return [:] }
-      let migrated = [record.id: record]
-      let data = try JSONEncoder().encode(migrated)
-      try storeKey(key, for: record.id)
-      legacy.defaults.set(data, forKey: recordsKey)
-      return migrated
-    case .failed:
-      throw HueError.configuration("Could not read the existing Hue key from Keychain.")
-    @unknown default:
-      throw HueError.configuration("Could not read the existing Hue key from Keychain.")
-    }
+    guard let data = settings.defaults.data(forKey: recordsKey) else { return [:] }
+    return try JSONDecoder().decode([String: HueConnection].self, from: data)
   }
 
   static func add(address: String, id: String, key: String, path: String) async throws -> String {
@@ -104,7 +77,7 @@ enum HueConnections {
     saved[record.id] = record
     let data = try JSONEncoder().encode(saved)
     try storeKey(key, for: record.id)
-    legacy.defaults.set(data, forKey: recordsKey)
+    settings.defaults.set(data, forKey: recordsKey)
     return record.name
   }
 
@@ -117,19 +90,11 @@ enum HueConnections {
     guard saved.removeValue(forKey: id) != nil else { return }
     let data = try JSONEncoder().encode(saved)
 
-    let legacyID = legacy.stringValue(for: "BridgeID", defaultValue: "")
-      .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    if legacyID == id {
-      legacy.deleteSecretValue(for: legacyKey)
-      guard legacy.readSecretValue(for: legacyKey) == .notFound else {
-        throw HueError.configuration("Could not remove the legacy Hue application key from Keychain.")
-      }
-    }
     guard KeychainStore.delete(service: service, account: id)
       || KeychainStore.readString(service: service, account: id) == .notFound else {
       throw HueError.configuration("Could not remove the Hue application key from Keychain.")
     }
-    legacy.defaults.set(data, forKey: recordsKey)
+    settings.defaults.set(data, forKey: recordsKey)
   }
 
   static func use<T: Sendable>(
@@ -186,7 +151,7 @@ enum HueConnections {
     var saved = try records()
     guard saved[original.id] == original else { return }
     saved[updated.id] = updated
-    legacy.defaults.set(try JSONEncoder().encode(saved), forKey: recordsKey)
+    settings.defaults.set(try JSONEncoder().encode(saved), forKey: recordsKey)
   }
 
   private static func storeKey(_ key: String, for id: String) throws {

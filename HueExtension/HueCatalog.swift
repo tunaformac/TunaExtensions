@@ -8,7 +8,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   public let name: String
   public private(set) var objects: [CatalogItem] = []
 
-  private let logger = Logger(subsystem: "de.bjesuiter.tuna.hue", category: "catalog")
+  private let logger = Logger(subsystem: "com.brnbw.tuna.plugins.hue", category: "catalog")
   private var scanID = UUID()
   private var status = "Waiting for first scan"
   private var connecting = false

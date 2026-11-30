@@ -3,7 +3,7 @@ import os
 import TunaKit
 
 extension TypeID {
-  static let hueGroup = TypeID("de.bjesuiter.tuna.type.hue-group")
+  static let hueGroup = TypeID("com.tuna.type.hue-group")
 }
 
 final class ConnectHueBridgeItem: CatalogEntity, Runnable, CommandResultHistoryProviding, @unchecked Sendable {

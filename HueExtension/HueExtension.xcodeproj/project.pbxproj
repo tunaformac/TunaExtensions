@@ -202,7 +202,7 @@
 				DEFINES_MODULE = YES;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				PRODUCT_BUNDLE_IDENTIFIER = de.bjesuiter.tuna.hue;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.hue;
 				PRODUCT_NAME = TunaHue;
 				ENABLE_TESTABILITY = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -228,7 +228,7 @@
 				DEFINES_MODULE = YES;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks");
-				PRODUCT_BUNDLE_IDENTIFIER = de.bjesuiter.tuna.hue;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.hue;
 				PRODUCT_NAME = TunaHue;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 			};
@@ -238,7 +238,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = de.bjesuiter.tuna.hue.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.hue.tests;
 				PRODUCT_NAME = HueExtensionTests;
 			};
 			name = Debug;
@@ -247,7 +247,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = de.bjesuiter.tuna.hue.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.hue.tests;
 				PRODUCT_NAME = HueExtensionTests;
 			};
 			name = Release;
