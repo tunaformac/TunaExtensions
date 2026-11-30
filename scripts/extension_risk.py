@@ -938,6 +938,7 @@ def _path_hit(rule: str, category: str, change: Change, message: str) -> dict:
 
 CI_PATHS = (".github/", "scripts/", "tests/")
 WORKSPACE = "TunaExtensions.xcworkspace/contents.xcworkspacedata"
+SCHEME_LIST = "extension-schemes.txt"
 FLAG_REASONS = {
     "ci": "something CI executes",
     "shared": "outside every extension and its own media",
@@ -951,12 +952,12 @@ def path_patch(repo: str, base: str, head: str, path: str) -> str:
 
 def shared_flag(path: str, patch: str, admitted: "Iterable[str]") -> str:
     """`reg`, `ci` or `shared`, as scripts/review-queue flags paths outside an extension:
-    `reg` is only the P1 registration of extensions this range adds (Makefile scheme list,
+    `reg` is only the P1 registration of extensions this range adds (extension-schemes.txt line,
     workspace FileRef, README table row), expected at admission and not a risk; `ci` is
     anything CI executes; `shared` is the rest."""
     if is_registration(path, patch, admitted):
         return "reg"
-    if path == "Makefile" or path.startswith(CI_PATHS):
+    if path in ("Makefile", SCHEME_LIST) or path.startswith(CI_PATHS):
         return "ci"
     return "shared"
 
@@ -968,14 +969,10 @@ def is_registration(path: str, patch: str, admitted: "Iterable[str]") -> bool:
         return False
     added = [l[1:] for l in body if l[0] == "+"]
     removed = [l[1:] for l in body if l[0] == "-"]
-    if path == "Makefile":
-        # Every scheme name the line adds must be a new extension (or its TunaX scheme).
-        if not all(re.match(r"^EXTENSION_SCHEMES\s*:?=", l) for l in added + removed):
-            return False
-        before = {w for l in removed for w in l.split("=", 1)[1].split()}
-        after = {w for l in added for w in l.split("=", 1)[1].split()}
+    if path == SCHEME_LIST:
+        # Every line added or removed is a new extension's scheme (or its TunaX scheme).
         allowed = admitted | {"Tuna" + d[: -len("Extension")] for d in admitted if d.endswith("Extension")}
-        return before <= after and after - before <= allowed
+        return all(l.strip() in allowed for l in added + removed)
     if path == WORKSPACE:
         if removed:
             return False

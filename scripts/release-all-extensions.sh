@@ -38,7 +38,7 @@ metadata_path_for_target() {
   printf '%s/%s.json\n' "$PREPARED_DIR" "${target//[^A-Za-z0-9_.-]/-}"
 }
 
-RELEASE_INPUTS=(.gitignore Makefile scripts media)
+RELEASE_INPUTS=(.gitignore Makefile extension-schemes.txt scripts media)
 for TARGET in "${TARGETS[@]}"; do
   IFS=$'\t' read -r PROJECT _ < <("$ROOT/scripts/resolve-extension-scheme.sh" "$TARGET")
   PROJECT="${PROJECT#$ROOT/}"

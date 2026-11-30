@@ -58,8 +58,8 @@
     "21": [
       {"filename": "FooExtension/FooExtension.swift", "status": "added"},
       {"filename": "media/screenshots/foo/1-search.png", "status": "added"},
-      {"filename": "Makefile", "status": "modified",
-       "patch": "@@ -1,3 +1,3 @@\n ARCH := x\n-EXTENSION_SCHEMES := BarExtension BazExtension\n+EXTENSION_SCHEMES := BarExtension BazExtension FooExtension\n DESTINATION := y"},
+      {"filename": "extension-schemes.txt", "status": "modified",
+       "patch": "@@ -2,0 +3 @@ BazExtension\n+FooExtension"},
       {"filename": "TunaExtensions.xcworkspace/contents.xcworkspacedata", "status": "modified",
        "patch": "@@ -1,3 +1,6 @@\n    <FileRef\n+   <FileRef\n+      location = \"group:FooExtension/FooExtension.xcodeproj\">\n+   </FileRef>"},
       {"filename": "README.md", "status": "modified",
@@ -88,11 +88,13 @@
     "26": [
       {"filename": "MemeGeneratorExtension/CHANGELOG.md", "status": "modified"},
       {"filename": "media/screenshots/meme-generator/1.png", "status": "added"},
-      {"filename": "Makefile", "status": "modified",
-       "patch": "@@ -1 +1 @@\n-EXTENSION_SCHEMES := BarExtension\n+EXTENSION_SCHEMES := BarExtension MemeGeneratorExtension"}
+      {"filename": "extension-schemes.txt", "status": "modified",
+       "patch": "@@ -1,0 +2 @@ BarExtension\n+MemeGeneratorExtension"}
     ],
     "27": [
       {"filename": "QuxExtension/QuxExtension.swift", "status": "added"},
+      {"filename": "extension-schemes.txt", "status": "modified",
+       "patch": "@@ -1 +1 @@\n-BarExtension\n+QuxExtension"},
       {"filename": "README.md", "status": "modified", "patch": "@@ -1 +1,2 @@\n+| BarExtension | renamed |"}
     ]
   },

@@ -13,10 +13,12 @@ Each line shows:
             line, written by skills/review-extension-pr and not posted yet.
   CI        green / failed / running / pending approval / approval expired / none, for the head
   flags     paths outside the extension's folder and its own store media:
-              ci:     things CI executes (.github/, scripts/, tests/, Makefile beyond registration)
+              ci:     things CI executes (.github/, scripts/, tests/, Makefile, and
+                      extension-schemes.txt beyond registration)
               shared: anything else (README.md, docs/, the workspace, other extensions or media)
-              reg     only the P1 registration of the PR's own new extension (Makefile scheme list,
-                      workspace FileRef, README table row): expected at admission
+              reg     only the P1 registration of the PR's own new extension (its line in
+                      extension-schemes.txt, workspace FileRef, README table row): expected at
+                      admission
             Any ci: or shared: flag on an update is on the risk list.
 
 --fixture reads canned data instead of calling gh (see tests/review-queue-test.sh).
@@ -36,6 +38,7 @@ REVIEWED_HEAD = re.compile(r"Reviewed head:\s*`?([0-9a-f]{7,40})`?")
 EXTENSION_DIR = re.compile(r"^[A-Za-z0-9]+Extension$")
 CI_PATHS = (".github/", "scripts/", "tests/")
 WORKSPACE = "TunaExtensions.xcworkspace/contents.xcworkspacedata"
+SCHEME_LIST = "extension-schemes.txt"
 PR_FIELDS = (
     "number,title,author,headRefOid,baseRefName,isDraft,comments,url"
 )
@@ -138,20 +141,12 @@ def changed_lines(patch):
 
 
 def is_registration(path, patch, new_extensions):
-    """True when a Makefile/workspace/README change only registers the PR's new extensions."""
+    """True when a scheme-list/workspace/README change only registers the PR's new extensions."""
     lines = changed_lines(patch)
     if not lines or not new_extensions:
         return False
-    if path == "Makefile":
-        before, after = set(), set()
-        for line in (l for l in (patch or "").splitlines() if l[:1] in "+-"):
-            if line.startswith(("+++", "---")):
-                continue
-            if not re.match(r"^[+-]EXTENSION_SCHEMES\s*:?=", line):
-                return False
-            words = set(line.split("=", 1)[1].split())
-            (after if line[0] == "+" else before).update(words)
-        return before <= after and after - before <= set(new_extensions)
+    if path == SCHEME_LIST:
+        return all(l.strip() in new_extensions for l in lines)
     if path == WORKSPACE:
         removed = [l for l in (patch or "").splitlines() if l.startswith("-") and not l.startswith("---")]
         if removed:
@@ -190,7 +185,7 @@ def classify_files(files, base_dirs):
             continue
         if is_registration(path, f.get("patch"), new):
             flags["reg"].append(path)
-        elif path == "Makefile" or path.startswith(CI_PATHS):
+        elif path in ("Makefile", SCHEME_LIST) or path.startswith(CI_PATHS):
             flags["ci"].append(path)
         else:
             flags["shared"].append(path)

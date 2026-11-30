@@ -10,7 +10,8 @@ Checks (severity):
   P1-bundle-id          error    PRODUCT_BUNDLE_IDENTIFIER is com.brnbw.tuna.plugins.<name>
   P1-scheme-name        error    the build scheme is named like the folder
   P1-workspace          error    registered in TunaExtensions.xcworkspace
-  P1-makefile           error    scheme listed in Makefile EXTENSION_SCHEMES (orphans too)
+  P1-scheme-list        error    scheme listed in extension-schemes.txt, one per line (orphans
+                                 too); was P1-makefile, still accepted in the allowlist
   P1-readme             error    row in the README extension table
   P2-license            error    no per-extension LICENSE
   P2-privacy            error    no per-extension PRIVACY.md
@@ -70,6 +71,8 @@ ALLOWED_LINK = re.compile(
     r"^https://(github\.com/tunaformac(/|$)|(www\.)?tunaformac\.com(/|$))", re.IGNORECASE
 )
 WORKSPACE = "TunaExtensions.xcworkspace/contents.xcworkspacedata"
+SCHEME_LIST = "extension-schemes.txt"  # the Makefile's EXTENSION_SCHEMES, one per line
+RENAMED_CHECKS = {"P1-makefile": "P1-scheme-list"}
 SHARED_TOOLING = ("scripts/", "tests/", ".github/", "Makefile")
 MAX_SCREENSHOTS = 10
 
@@ -102,11 +105,12 @@ class Linter:
         self.findings: list[Finding] = []
         self.allow = self._load_allowlist(allowlist)
         self.allow_used: set[tuple[str, str]] = set()
-        self.makefile = self._read("Makefile")
         self.readme = self._read("README.md")
         self.workspace = self._read("TunaExtensions.xcworkspace/contents.xcworkspacedata")
-        match = re.search(r"^EXTENSION_SCHEMES\s*:?=\s*(.*)$", self.makefile, re.MULTILINE)
-        self.makefile_schemes = match.group(1).split() if match else []
+        self.scheme_list = [(number, line.strip()) for number, line
+                            in enumerate(self._read(SCHEME_LIST).splitlines(), 1)
+                            if line.strip() and not line.lstrip().startswith("#")]
+        self.listed_schemes = [word for _, line in self.scheme_list for word in line.split()]
 
     # --- plumbing ------------------------------------------------------------------------------
 
@@ -125,7 +129,7 @@ class Linter:
             parts = line.split(None, 2)
             if len(parts) < 3:
                 sys.exit(f"lint-extensions: {path}:{number}: expected `<Folder> <check-id> <reason>`")
-            entries[(parts[0], parts[1])] = parts[2]
+            entries[(parts[0], RENAMED_CHECKS.get(parts[1], parts[1]))] = parts[2]
         return entries
 
     def report(self, severity: str, check: str, message: str, extension: str | None = None,
@@ -283,9 +287,9 @@ class Linter:
             self.error("P1-workspace",
                        f"the extension is registered in `TunaExtensions.xcworkspace` (no"
                        f" `{folder}/{project.name}` entry)", folder)
-        if scheme not in self.makefile_schemes:
-            self.error("P1-makefile", f"the extension is registered in `EXTENSION_SCHEMES` in the"
-                       f" `Makefile` (`{scheme}` is missing)", folder)
+        if scheme not in self.listed_schemes:
+            self.error("P1-scheme-list", f"the extension is registered in `{SCHEME_LIST}`"
+                       f" (`{scheme}` is missing)", folder)
         if not re.search(rf"^\|\s*{re.escape(folder)}\s*\|", self.readme, re.MULTILINE):
             self.error("P1-readme", f"the extension is registered in the README's extension table"
                        f" (no `| {folder} |` row)", folder)
@@ -495,10 +499,14 @@ class Linter:
 
     def lint_repo(self, folders: list[str]) -> None:
         schemes = {self.scheme(f) for f in folders}
-        for scheme in self.makefile_schemes:
-            if scheme not in schemes:
-                self.error("P1-makefile", f"EXTENSION_SCHEMES lists `{scheme}`, which matches no"
-                           " extension folder", path="Makefile")
+        for number, line in self.scheme_list:
+            if len(line.split()) > 1:
+                self.error("P1-scheme-list", f"`{SCHEME_LIST}` holds one scheme per line",
+                           path=SCHEME_LIST, line=number)
+            for scheme in line.split():
+                if scheme not in schemes:
+                    self.error("P1-scheme-list", f"`{SCHEME_LIST}` lists `{scheme}`, which"
+                               " matches no extension folder", path=SCHEME_LIST, line=number)
         self.check_screenshot_owners(folders, None)
 
     def check_screenshot_owners(self, folders: list[str], only: set[str] | None) -> None:
@@ -642,17 +650,13 @@ def media_name(path: str) -> str | None:
 
 
 def is_registration(path: str, diff: str, added: list[str]) -> bool:
-    """Whether a Makefile, workspace or README change only registers the new extensions
+    """Whether a scheme-list, workspace or README change only registers the new extensions
     `added` (P1): expected at admission. Mirrors scripts/review-queue."""
     plus, minus = diff_lines(diff)
     if not added or not plus + minus:
         return False
-    if path == "Makefile":
-        if not all(re.match(r"EXTENSION_SCHEMES\s*:?=", l) for l in plus + minus):
-            return False
-        before = {w for l in minus for w in l.split("=", 1)[1].split()}
-        after = {w for l in plus for w in l.split("=", 1)[1].split()}
-        return before <= after and after - before <= set(added)
+    if path == SCHEME_LIST:
+        return all(l.strip() in added for l in plus + minus)
     if path == WORKSPACE:
         refs = re.findall(r'location\s*=\s*"group:([^/"]+)/', "\n".join(plus))
         shape = all(re.match(r"\s*(<FileRef|</FileRef>|location\s*=)", l) for l in plus)

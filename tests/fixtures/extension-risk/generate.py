@@ -108,13 +108,13 @@ scenario("admission", [
     ("NewExtension/New.swift", new('import TunaKit\n\nenum New {\n  static let url = URL(string: "https://api.new.example.com")!\n}\n')),
     ("media/screenshots/new/1.svg", new('<svg xmlns="http://www.w3.org/2000/svg"/>\n')),
     ("TunaExtensions.xcworkspace/contents.xcworkspacedata", sub("   </FileRef>\n</Workspace>", "   </FileRef>\n   <FileRef\n      location = \"group:NewExtension/New.xcodeproj\">\n   </FileRef>\n</Workspace>")),
-    ("Makefile", sub("AcmeExtension OtherExtension", "AcmeExtension NewExtension OtherExtension")),
+    ("extension-schemes.txt", sub("AcmeExtension\n", "AcmeExtension\nNewExtension\n")),
     ("README.md", sub("| OtherExtension |", "| NewExtension | New things |\n| OtherExtension |")),
 ])
 scenario("admission-overreach", [
     ("NewExtension/New.xcodeproj/project.pbxproj", new(open(os.path.join(base, "AcmeExtension/Acme.xcodeproj/project.pbxproj")).read().replace("acme", "new").replace("AcmeExtensionTests", "NewExtensionTests"))),
     ("NewExtension/Info.plist", new(open(os.path.join(base, "AcmeExtension/Info.plist")).read().replace("AcmeExtension", "NewExtension"))),
-    ("Makefile", sub("AcmeExtension OtherExtension", "NewExtension OtherExtension")),
+    ("extension-schemes.txt", sub("AcmeExtension\n", "NewExtension\n")),
     ("README.md", sub("| Acme items |", "| Acme items, renamed |")),
     ("scripts/release.sh", sub("#!/bin/sh\n", "#!/bin/sh\necho new\n")),
 ])

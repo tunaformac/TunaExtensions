@@ -27,6 +27,7 @@ cp \
   "$SANDBOX/scripts/"
 printf '' >"$SANDBOX/.gitignore"
 printf '' >"$SANDBOX/Makefile"
+printf 'AExtension\nBExtension\n' >"$SANDBOX/extension-schemes.txt"
 cat >"$SANDBOX/AExtension/A.xcodeproj/project.pbxproj" <<'EOF'
 { objects = {
     SHARED = { isa = XCLocalSwiftPackageReference; relativePath = "../ChromiumExtensionSupport"; };
@@ -174,6 +175,20 @@ for change in unstaged staged untracked deleted; do
 done
 git -C "$SANDBOX" checkout -q -- ChromiumExtensionSupport
 rm -f "$SANDBOX/ChromiumExtensionSupport/New.swift"
+
+# The Makefile reads its scheme list from extension-schemes.txt, so that is a release input too.
+printf 'CExtension\n' >>"$SANDBOX/extension-schemes.txt"
+for script in release-all-extensions.sh upload-extension.sh; do
+  if TUNA_RELEASE_PACKAGE_METADATA="$SANDBOX/missing.json" \
+    "$SANDBOX/scripts/$script" AExtension >"$SANDBOX/stdout" 2>"$SANDBOX/stderr"
+  then
+    echo "$script accepted an uncommitted scheme list." >&2
+    exit 1
+  fi
+  grep -q 'extension-schemes.txt' "$SANDBOX/stderr"
+done
+git -C "$SANDBOX" checkout -q -- extension-schemes.txt
+rm -f "$SANDBOX/order.log"
 
 # Exercise the real upload preflight with a differing public artifact. Its tagged-source
 # fallback can accept a rebuild only while the shared package also matches the release tag.

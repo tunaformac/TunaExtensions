@@ -12,11 +12,11 @@ index 3952cfc..c84c9ab 100644
  	<string>AcmeExtension</string>
  </dict>
 diff --git a/Makefile b/Makefile
-index 73e5646..d27b082 100644
+index a3905bb..98e771c 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -1,4 +1,4 @@
- EXTENSION_SCHEMES := AcmeExtension OtherExtension
+ EXTENSION_SCHEMES := $(shell grep -v -e '^[[:space:]]*\#' -e '^[[:space:]]*$$' extension-schemes.txt)
  
 -all:
 +all: acme

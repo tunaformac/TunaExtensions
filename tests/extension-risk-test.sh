@@ -107,7 +107,7 @@ EXPECTED = {
     # Registration that also drops another extension or edits other rows isn't registration.
     "admission-overreach": (
         {"NewExtension": ("admission", set())},
-        [("ci", "Makefile"), ("shared", "README.md"), ("ci", "scripts/release.sh")],
+        [("ci", "extension-schemes.txt"), ("shared", "README.md"), ("ci", "scripts/release.sh")],
     ),
 }
 # Cases whose hits must be exactly the expected set; the rest must include it.
@@ -118,7 +118,7 @@ EXACT = {
 # Changed files reported as test code (not scanned); every other case reports none.
 TEST_FILES = {"test-only": ["AcmeExtension/AcmeExtensionTests.swift"]}
 REGISTRATION = {
-    "admission": ["Makefile", "README.md", "TunaExtensions.xcworkspace/contents.xcworkspacedata"],
+    "admission": ["README.md", "TunaExtensions.xcworkspace/contents.xcworkspacedata", "extension-schemes.txt"],
 }
 
 failures = []

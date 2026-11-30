@@ -99,7 +99,7 @@ let callback = "http://127.0.0.1:8080/callback"
 // Not code: http://example.com
 EOF
   if ((register)); then
-    perl -pi -e "s/^(EXTENSION_SCHEMES :=.*)\$/\$1 $name/" "$REPO/Makefile"
+    printf '%s\n' "$name" >>"$REPO/extension-schemes.txt"
     printf '| %s | Does things |\n' "$name" >>"$REPO/README.md"
     printf '<FileRef location = "group:%s/%s.xcodeproj"></FileRef>\n' "$name" "$name" \
       >>"$REPO/TunaExtensions.xcworkspace/contents.xcworkspacedata"
@@ -109,7 +109,8 @@ EOF
 # --- A clean repo passes -------------------------------------------------------------------------
 
 mkdir -p "$REPO/TunaExtensions.xcworkspace" "$REPO/scripts" "$REPO/media/screenshots/good"
-printf 'EXTENSION_SCHEMES :=\n\nbuild:\n\t@true\n' >"$REPO/Makefile"
+printf 'build:\n\t@true\n' >"$REPO/Makefile"
+printf '# One scheme per line.\n\n' >"$REPO/extension-schemes.txt"
 printf '# Extensions\n\n| Extension | What it does |\n| --- | --- |\n' >"$REPO/README.md"
 : >"$REPO/TunaExtensions.xcworkspace/contents.xcworkspacedata"
 printf 'echo upload\n' >"$REPO/scripts/upload.sh"
@@ -195,11 +196,16 @@ png "$REPO/media/screenshots/de.example.bad/1.png" 64
 mkdir -p "$REPO/media/screenshots/tuna-bad"  # Bad's, by slug, but the uploader never finds it
 png "$REPO/media/screenshots/tuna-bad/1.png" 64
 
+cp "$REPO/extension-schemes.txt" "$SANDBOX/schemes"
+printf 'GoodExtension GhostExtension\n' >>"$REPO/extension-schemes.txt"  # line 4
+
 lint && fail "violations must fail the run"
 for finding in \
   "BadExtension: P1: the bundle ID is \`com.brnbw.tuna.plugins.<name>\` (is \`de.example.bad\`)" \
   "BadExtension: P1: the extension is registered in \`TunaExtensions.xcworkspace\` (no \`BadExtension/BadExtension.xcodeproj\` entry) [P1-workspace]" \
-  "BadExtension: P1: the extension is registered in \`EXTENSION_SCHEMES\` in the \`Makefile\` (\`BadExtension\` is missing) [P1-makefile]" \
+  "BadExtension: P1: the extension is registered in \`extension-schemes.txt\` (\`BadExtension\` is missing) [P1-scheme-list]" \
+  "extension-schemes.txt:4: P1: \`extension-schemes.txt\` holds one scheme per line [P1-scheme-list]" \
+  "extension-schemes.txt:4: P1: \`extension-schemes.txt\` lists \`GhostExtension\`, which matches no extension folder [P1-scheme-list]" \
   "BadExtension: P1: the extension is registered in the README's extension table (no \`| BadExtension |\` row) [P1-readme]" \
   "BadExtension/LICENSE: P2: the repository LICENSE covers every extension" \
   "BadExtension/PRIVACY.md: P2: no per-extension \`PRIVACY.md\`" \
@@ -233,6 +239,7 @@ refute "BadExtensionTests.swift:2"
 refute "GoodExtension"
 refute "P12-changelog-single"  # diff-only
 refute "P14"
+cp "$SANDBOX/schemes" "$REPO/extension-schemes.txt"
 
 # --- --extension lints one folder ----------------------------------------------------------------
 
@@ -245,7 +252,7 @@ expect "unknown extension folder"
 
 printf 'echo de.example.bad\n' >>"$REPO/scripts/upload.sh"
 # Bad's own registration lines are expected at admission, not P14.
-perl -pi -e 's/^(EXTENSION_SCHEMES :=.*)$/$1 BadExtension/' "$REPO/Makefile"
+printf 'BadExtension\n' >>"$REPO/extension-schemes.txt"
 printf '| BadExtension | Does bad things |\n' >>"$REPO/README.md"
 printf '<FileRef location = "group:BadExtension/BadExtension.xcodeproj"></FileRef>\n' \
   >>"$REPO/TunaExtensions.xcworkspace/contents.xcworkspacedata"
@@ -263,13 +270,13 @@ expect "warning: scripts/upload.sh: P14: scripts/upload.sh adds lines naming de.
 expect "warning: NOTES.md: P14:"
 expect "warning: media/screenshots/good/2-other.png: P14:"
 expect "media/screenshots/not-an-extension: P12:"
-for path in README.md Makefile TunaExtensions.xcworkspace media/screenshots/bad media/screenshots/de.example.bad \
+for path in README.md extension-schemes.txt TunaExtensions.xcworkspace media/screenshots/bad media/screenshots/de.example.bad \
   media/screenshots/tuna-bad/1.png \
   media/screenshots/not-an-extension/1.png; do
   refute "$path: P14"
   refute "$path/contents.xcworkspacedata: P14"
 done
-refute "[P1-makefile]"  # registered now
+refute "[P1-scheme-list]"  # registered now
 refute "[P1-readme]"
 refute "[P1-workspace]"
 refute "GoodExtension"
@@ -306,7 +313,7 @@ cp "$SANDBOX/scheme" "$SCHEME"
 /bin/rm -rf "$B" "$REPO/media/screenshots/bad" "$REPO/media/screenshots/de.example.bad" \
   "$REPO/media/screenshots/tuna-bad" \
   "$REPO/media/screenshots/not-an-extension"
-perl -pi -e 's/ BadExtension//' "$REPO/Makefile"
+cp "$SANDBOX/schemes" "$REPO/extension-schemes.txt"
 png "$REPO/GoodExtension/icon.png" 512
 printf 'let x = AppActionEnrichment(preferredActions: [])\n' >"$REPO/GoodExtension/Extra.swift"
 cat >"$SANDBOX/allowlist" <<'EOF'
@@ -318,6 +325,15 @@ lint || fail "allowlisted errors and warnings must not fail the run"
 refute "P12-icon]"
 expect "warning: GoodExtension/Extra.swift:1: P8:"
 expect "P2: allowlist entry matches nothing; remove it [P2-license]"
+
+# P1-scheme-list was P1-makefile; allowlist entries under the old ID still apply.
+printf '# One scheme per line.\n' >"$REPO/extension-schemes.txt"
+printf 'GoodExtension P1-makefile Registered elsewhere.\nGoodExtension P12-icon Published at 512x512.\n' \
+  >"$SANDBOX/allowlist"
+lint || fail "an allowlist entry under the old P1-makefile ID must still apply"
+refute "P1-scheme-list]"
+refute "P1-makefile]"
+cp "$SANDBOX/schemes" "$REPO/extension-schemes.txt"
 
 printf 'GoodExtension P12-icon\n' >"$SANDBOX/allowlist"
 lint && fail "an entry without a reason must be rejected"
