@@ -45,7 +45,8 @@ struct HueBridge: Sendable {
   private let load: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
   init(
-    address: String, id: String, key: String? = nil, caPEM: String,
+    address: String, id: String, key: String? = nil,
+    caPEM: String = hueRootCertificates, port: Int? = nil,
     load: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil
   ) throws {
     guard id.utf8.count == 16, id.utf8.allSatisfy({
@@ -54,9 +55,13 @@ struct HueBridge: Sendable {
       throw HueError.configuration("Enter the 16-digit hexadecimal Hue bridge ID.")
     }
 
+    if let port, !(1...65535).contains(port) {
+      throw HueError.configuration("The Hue bridge port is invalid.")
+    }
     var components = URLComponents()
     components.scheme = "https"
     components.host = address
+    components.port = port
     let allowedHost = CharacterSet(charactersIn:
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
     guard !address.isEmpty, address.unicodeScalars.allSatisfy(allowedHost.contains),
@@ -190,15 +195,8 @@ struct DiscoveredHueBridge: Decodable, Hashable {
   let id: String
   let internalipaddress: String
 
-  static let caPath = ProcessInfo.processInfo.environment["TUNA_HUE_DISCOVERY_CA_PEM"] ?? ""
-
-  private static func certificates() throws -> String {
-    if caPath.isEmpty { return hueRootCertificates }
-    return try String(contentsOfFile: (caPath as NSString).expandingTildeInPath, encoding: .utf8)
-  }
-
   func pairingClient() throws -> HueBridge {
-    try HueBridge(address: internalipaddress, id: id.lowercased(), caPEM: Self.certificates())
+    try HueBridge(address: internalipaddress, id: id.lowercased())
   }
 
   func displayName() async -> String {
@@ -210,25 +208,9 @@ struct DiscoveredHueBridge: Decodable, Hashable {
   }
 
   static func discover() async throws -> [Self] {
-    let endpoint = ProcessInfo.processInfo.environment["TUNA_HUE_DISCOVERY_URL"]
-    guard let url = URL(string: endpoint ?? "https://discovery.meethue.com"),
-          url.scheme?.lowercased() == "https", url.host?.isEmpty == false,
-          url.user == nil, url.password == nil else {
-      throw HueError.configuration("Set the Hue discovery endpoint to an HTTPS URL.")
-    }
-    guard endpoint != nil || caPath.isEmpty else {
-      throw HueError.configuration("Set a custom discovery endpoint when supplying a discovery CA.")
-    }
-    let session: URLSession
-    if endpoint != nil {
-      let trust = caPath.isEmpty ? nil : try HueTrust(bridgeID: nil, caPEM: certificates())
-      session = URLSession(configuration: .ephemeral, delegate: trust, delegateQueue: nil)
-    } else {
-      session = .shared
-    }
-    defer { if endpoint != nil { session.finishTasksAndInvalidate() } }
+    guard let url = URL(string: "https://discovery.meethue.com") else { throw HueError.response }
     let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw HueError.response }
     return Array(Set(try JSONDecoder().decode([Self].self, from: data))).sorted { $0.id < $1.id }
   }
@@ -308,10 +290,10 @@ private struct Power: Encodable {
 }
 
 private final class HueTrust: NSObject, URLSessionTaskDelegate, Sendable {
-  private let bridgeID: String?
+  private let bridgeID: String
   private let anchors: [SecCertificate]
 
-  init(bridgeID: String?, caPEM: String) throws {
+  init(bridgeID: String, caPEM: String) throws {
     self.bridgeID = bridgeID
     let pattern = /-----BEGIN CERTIFICATE-----([A-Za-z0-9+\/=\s]+)-----END CERTIFICATE-----/
     anchors = caPEM.matches(of: pattern).compactMap { match in
@@ -320,7 +302,7 @@ private final class HueTrust: NSObject, URLSessionTaskDelegate, Sendable {
       return SecCertificateCreateWithData(nil, der as CFData)
     }
     guard !anchors.isEmpty else {
-      throw HueError.configuration("Choose the official Philips Hue root CA PEM file.")
+      throw HueError.configuration("Could not load the Hue bridge root certificates.")
     }
   }
 
@@ -330,31 +312,26 @@ private final class HueTrust: NSObject, URLSessionTaskDelegate, Sendable {
   ) {
     // Hue bridge certificates can outlive the SSL policy limit. Check the chain against
     // the dedicated Hue roots and match the bridge ID in the leaf instead.
-    let policy = bridgeID == nil
-      ? SecPolicyCreateSSL(true, challenge.protectionSpace.host as CFString)
-      : SecPolicyCreateBasicX509()
     guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
           let trust = challenge.protectionSpace.serverTrust,
-          SecTrustSetPolicies(trust, policy) == errSecSuccess,
+          SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess,
           SecTrustSetAnchorCertificates(trust, anchors as CFArray) == errSecSuccess,
           SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
           SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
           SecTrustEvaluateWithError(trust, nil),
-          bridgeID.map({ id in
-            guard let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else { return false }
-            return matchesBridgeID(leaf, id: id)
-          }) ?? true else {
+          let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
+          matchesBridgeID(leaf) else {
       completionHandler(.cancelAuthenticationChallenge, nil)
       return
     }
     completionHandler(.useCredential, URLCredential(trust: trust))
   }
 
-  private func matchesBridgeID(_ certificate: SecCertificate, id: String) -> Bool {
+  private func matchesBridgeID(_ certificate: SecCertificate) -> Bool {
     // Hue bridge certificates can carry the bridge ID only in the subject common name.
     var commonName: CFString?
     return SecCertificateCopyCommonName(certificate, &commonName) == errSecSuccess
-      && (commonName as String?)?.lowercased() == id
+      && (commonName as String?)?.lowercased() == bridgeID
   }
 
   func urlSession(

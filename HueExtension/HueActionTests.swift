@@ -13,7 +13,7 @@ final class HueActionTests: XCTestCase {
     let results = catalog.actions.map { action in
       ScoreResult(object: action, score: 1, ranges: [], sourceCatalogIdentifier: catalog.identifier)
     }
-    let bridge = HueConnection(address: "hue-bridge.test", id: "001788fffe123456", path: "")
+    let bridge = HueConnection(address: "hue-bridge.test", id: "001788fffe123456")
     let cases: [(isOn: Bool?, isOffline: Bool?, expected: Set<String>)] = [
       (false, false, ["on", "off"]),
       (true, false, ["on", "off"]),

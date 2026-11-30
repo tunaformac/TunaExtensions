@@ -5,30 +5,17 @@ struct HueConnection: Codable, Equatable, Sendable {
   let id: String
   let generation: UUID
   var address: String
-  let caPath: String
   var name: String
 
-  init(address: String, id: String, path: String) {
+  init(address: String, id: String) {
     generation = UUID()
     self.id = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     self.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-    caPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
     name = "Hue Bridge \(self.id.uppercased())"
   }
 
   func client(key: String) throws -> HueBridge {
-    let pem: String
-    if caPath.isEmpty {
-      pem = hueRootCertificates
-    } else {
-      guard let contents = try? String(
-        contentsOfFile: (caPath as NSString).expandingTildeInPath, encoding: .utf8
-      ) else {
-        throw HueError.configuration("Check the Hue root CA PEM file for \(name).")
-      }
-      pem = contents
-    }
-    return try HueBridge(address: address, id: id, key: key, caPEM: pem)
+    try HueBridge(address: address, id: id, key: key)
   }
 }
 
@@ -62,8 +49,8 @@ enum HueConnections {
     return try JSONDecoder().decode([String: HueConnection].self, from: data)
   }
 
-  static func add(address: String, id: String, key: String, path: String) async throws -> String {
-    var record = HueConnection(address: address, id: id, path: path)
+  static func add(address: String, id: String, key: String) async throws -> String {
+    var record = HueConnection(address: address, id: id)
     try requireNew(record.id)
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
     let client = try record.client(key: key)

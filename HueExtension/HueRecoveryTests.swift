@@ -49,7 +49,7 @@ final class HueRecoveryTests: XCTestCase {
   @MainActor
   func testDoesNotRetryWhenBridgeWasReconnectedDuringDiscovery() async throws {
     let fixture = RecoveryFixture()
-    let replacement = HueConnection(address: "192.0.2.30", id: RecoveryFixture.id, path: "")
+    let replacement = HueConnection(address: "192.0.2.30", id: RecoveryFixture.id)
 
     do {
       try await fixture.setPower(duringDiscovery: { $0.record = replacement })
@@ -72,7 +72,7 @@ private final class RecoveryFixture {
     let key: String?
   }
 
-  var record: HueConnection? = HueConnection(address: oldAddress, id: id, path: "")
+  var record: HueConnection? = HueConnection(address: oldAddress, id: id)
   var key = "old-key"
   private(set) var attempts: [Attempt] = []
 

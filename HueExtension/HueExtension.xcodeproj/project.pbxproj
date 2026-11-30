@@ -21,6 +21,8 @@
 		BBBBBBBBBBBBBBBBBBBB0004 /* HueTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0008; };
 		BBBBBBBBBBBBBBBBBBBB0013 /* HueActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0014; };
 		BBBBBBBBBBBBBBBBBBBB0015 /* HueRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0016; };
+		BBBBBBBBBBBBBBBBBBBB0017 /* HueTLSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0018; };
+		BBBBBBBBBBBBBBBBBBBB0019 /* HueTLSFixtures in Resources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB001A; };
 		BBBBBBBBBBBBBBBBBBBB000A /* TunaHue.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAA6; };
 /* End PBXBuildFile section */
 
@@ -41,6 +43,8 @@
 		BBBBBBBBBBBBBBBBBBBB0008 /* HueTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueTestSupport.swift; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB0014 /* HueActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueActionTests.swift; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB0016 /* HueRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueRecoveryTests.swift; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBB0018 /* HueTLSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueTLSTests.swift; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBB001A /* HueTLSFixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = HueTLSFixtures; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB0009 /* HueExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HueExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -63,6 +67,8 @@
 				BBBBBBBBBBBBBBBBBBBB0008 /* HueTestSupport.swift */,
 				BBBBBBBBBBBBBBBBBBBB0014 /* HueActionTests.swift */,
 				BBBBBBBBBBBBBBBBBBBB0016 /* HueRecoveryTests.swift */,
+				BBBBBBBBBBBBBBBBBBBB0018 /* HueTLSTests.swift */,
+				BBBBBBBBBBBBBBBBBBBB001A /* HueTLSFixtures */,
 				AAAAAAAAAAAAAAAAAAAAAAA4 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -108,7 +114,7 @@
 		BBBBBBBBBBBBBBBBBBBB000C /* Test Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (BBBBBBBBBBBBBBBBBBBB0001, BBBBBBBBBBBBBBBBBBBB0002, BBBBBBBBBBBBBBBBBBBB0003, BBBBBBBBBBBBBBBBBBBB0004, BBBBBBBBBBBBBBBBBBBB0013, BBBBBBBBBBBBBBBBBBBB0015);
+			files = (BBBBBBBBBBBBBBBBBBBB0001, BBBBBBBBBBBBBBBBBBBB0002, BBBBBBBBBBBBBBBBBBBB0003, BBBBBBBBBBBBBBBBBBBB0004, BBBBBBBBBBBBBBBBBBBB0013, BBBBBBBBBBBBBBBBBBBB0015, BBBBBBBBBBBBBBBBBBBB0017);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -118,6 +124,12 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (AAAAAAAAAAAAAAAAAAAAAAB3);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBBBBBBBBBBBBBBBBBBB001B /* Test Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (BBBBBBBBBBBBBBBBBBBB0019);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -156,7 +168,7 @@
 		BBBBBBBBBBBBBBBBBBBB000D /* HueExtensionTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = BBBBBBBBBBBBBBBBBBBB000E;
-			buildPhases = (BBBBBBBBBBBBBBBBBBBB000C, BBBBBBBBBBBBBBBBBBBB000B);
+			buildPhases = (BBBBBBBBBBBBBBBBBBBB000C, BBBBBBBBBBBBBBBBBBBB000B, BBBBBBBBBBBBBBBBBBBB001B);
 			buildRules = ();
 			dependencies = (BBBBBBBBBBBBBBBBBBBB0011);
 			name = HueExtensionTests;

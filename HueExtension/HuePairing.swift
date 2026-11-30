@@ -54,9 +54,7 @@ enum HuePairing {
         }
         try Task.checkCancellation()
         prompt.showVerification()
-        return try await HueConnections.add(
-          address: address, id: id, key: key, path: DiscoveredHueBridge.caPath
-        )
+        return try await HueConnections.add(address: address, id: id, key: key)
       }
     }
     prompt.cancelPairing = { pairing.cancel() }
@@ -100,11 +98,9 @@ enum HuePairing {
 
     let addressField = NSTextField(string: "")
     let idField = NSTextField(string: "")
-    let pathField = NSTextField(string: "")
     let keyField = NSSecureTextField(string: "")
     let fields: [(String, NSTextField)] = [
-      ("Bridge address", addressField), ("Bridge ID", idField),
-      ("Hue root CA PEM path (optional)", pathField), ("Application key", keyField),
+      ("Bridge address", addressField), ("Bridge ID", idField), ("Application key", keyField),
     ]
     let form = NSStackView()
     form.orientation = .vertical
@@ -132,7 +128,7 @@ enum HuePairing {
 
     let name = try await HueConnections.add(
       address: addressField.stringValue, id: idField.stringValue,
-      key: keyField.stringValue, path: pathField.stringValue
+      key: keyField.stringValue
     )
     return .connected(name)
   }
