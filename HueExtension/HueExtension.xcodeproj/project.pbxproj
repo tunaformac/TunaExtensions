@@ -24,6 +24,7 @@
 		BBBBBBBBBBBBBBBBBBBB0017 /* HueTLSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0018; };
 		BBBBBBBBBBBBBBBBBBBB0019 /* HueTLSFixtures in Resources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB001A; };
 		BBBBBBBBBBBBBBBBBBBB000A /* TunaHue.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAA6; };
+		AAAAAAAAAAAAAAAAAAAAAABE /* HueNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAABD; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +47,7 @@
 		BBBBBBBBBBBBBBBBBBBB0018 /* HueTLSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueTLSTests.swift; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB001A /* HueTLSFixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = HueTLSFixtures; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB0009 /* HueExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HueExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AAAAAAAAAAAAAAAAAAAAAABD /* HueNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueNetwork.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -59,6 +61,7 @@
 				AAAAAAAAAAAAAAAAAAAAAAA8 /* HueExtension.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAB9 /* HueItems.swift */,
 				AAAAAAAAAAAAAAAAAAAAAABB /* HuePairing.swift */,
+				AAAAAAAAAAAAAAAAAAAAAABD /* HueNetwork.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAA7 /* Info.plist */,
 				AAAAAAAAAAAAAAAAAAAAAAB2 /* HueAlertIcon.png */,
 				BBBBBBBBBBBBBBBBBBBB0005 /* HuePairingTests.swift */,
@@ -108,6 +111,7 @@
 				AAAAAAAAAAAAAAAAAAAAAAAA /* HueExtension.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAABA /* HueItems.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAABC /* HuePairing.swift in Sources */,
+				AAAAAAAAAAAAAAAAAAAAAABE /* HueNetwork.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

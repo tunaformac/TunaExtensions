@@ -46,7 +46,7 @@ struct HueBridge: Sendable {
 
   init(
     address: String, id: String, key: String? = nil,
-    caPEM: String = hueRootCertificates, port: Int? = nil,
+    caPEM: String? = nil, port: Int? = nil,
     load: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil
   ) throws {
     guard id.utf8.count == 16, id.utf8.allSatisfy({
@@ -75,7 +75,7 @@ struct HueBridge: Sendable {
     self.id = id
     self.baseURL = baseURL
     self.key = key
-    let trust = try HueTrust(bridgeID: id, caPEM: caPEM)
+    let trust = try HueTrust(bridgeID: id, caPEM: caPEM ?? HueNetwork.bridgeCertificates())
     self.load = load ?? { request in
       let config = URLSessionConfiguration.ephemeral
       config.timeoutIntervalForRequest = 5
@@ -208,9 +208,7 @@ struct DiscoveredHueBridge: Decodable, Hashable {
   }
 
   static func discover() async throws -> [Self] {
-    guard let url = URL(string: "https://discovery.meethue.com") else { throw HueError.response }
-    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await HueNetwork.discover()
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw HueError.response }
     return Array(Set(try JSONDecoder().decode([Self].self, from: data))).sorted { $0.id < $1.id }
   }
