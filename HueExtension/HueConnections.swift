@@ -31,7 +31,7 @@ enum HueConnections {
   struct Access {
     let record: @MainActor (String) throws -> HueConnection?
     let key: @MainActor (String) -> String?
-    let discover: @MainActor () async throws -> [DiscoveredHueBridge]
+    let recovery: RecoveryDiscovery
     let client: @MainActor (HueConnection, String) throws -> HueBridge
     let saveChanges: @MainActor (HueConnection, HueConnection) throws -> Void
   }
@@ -39,7 +39,7 @@ enum HueConnections {
   private static let liveAccess = Access(
     record: { try records()[$0] },
     key: { KeychainStore.stringValue(service: service, account: $0) },
-    discover: DiscoveredHueBridge.discover,
+    recovery: RecoveryDiscovery(load: DiscoveredHueBridge.discover),
     client: { try $0.client(key: $1) },
     saveChanges: saveChanges
   )
@@ -96,20 +96,30 @@ enum HueConnections {
       return try await operation(client)
     } catch let error as URLError {
       try Task.checkCancellation()
-      guard let discovered = try? await access.discover(),
-            let match = discovered.first(where: {
-              $0.id.lowercased() == id && $0.internalipaddress != record.address
-            }) else { throw error }
-      try Task.checkCancellation()
-      guard let current = try access.record(id), current.generation == record.generation else {
+      guard canRecoverAddress(after: error) else { throw error }
+      guard var current = try access.record(id), current.generation == record.generation else {
         throw HueError.disconnected
       }
-      // A concurrent request may already have found a new address.
-      var updated = current
-      if current.address == record.address { updated.address = match.internalipaddress }
+      var discoveredAddress: String?
+      if current.address == record.address {
+        let discovered = try await access.recovery.bridges(for: record.generation)
+        discoveredAddress = discovered.first {
+          $0.id.lowercased() == id && $0.internalipaddress != record.address
+        }?.internalipaddress
+        // A concurrent request may already have found a new address.
+        guard let latest = try access.record(id), latest.generation == record.generation else {
+          throw HueError.disconnected
+        }
+        current = latest
+      }
+      guard let retryAddress = current.address == record.address ? discoveredAddress : current.address else {
+        throw error
+      }
       guard let currentKey = access.key(id) else {
         throw HueError.disconnected
       }
+      var updated = current
+      updated.address = retryAddress
       let result = try await operation(access.client(updated, currentKey))
       try Task.checkCancellation()
       if updated.address != current.address, var latest = try access.record(id),
@@ -119,6 +129,15 @@ enum HueConnections {
         try access.saveChanges(previous, latest)
       }
       return result
+    }
+  }
+
+  private static func canRecoverAddress(after error: URLError) -> Bool {
+    switch error.code {
+    case .timedOut, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost:
+      return true
+    default:
+      return false
     }
   }
 
@@ -145,5 +164,61 @@ enum HueConnections {
     guard KeychainStore.setString(key, service: service, account: id) else {
       throw HueError.configuration("Could not save the Hue application key in Keychain.")
     }
+  }
+}
+
+@MainActor
+final class RecoveryDiscovery {
+  private static let cooldown: Duration = .seconds(120)
+  private let load: @MainActor () async throws -> [DiscoveredHueBridge]
+  private let clock = ContinuousClock()
+  private var cooldowns: [UUID: ContinuousClock.Instant] = [:]
+  private var request: (id: UUID, task: Task<Void, Never>)?
+  private var waiters: [UUID: CheckedContinuation<[DiscoveredHueBridge], Never>] = [:]
+
+  init(load: @escaping @MainActor () async throws -> [DiscoveredHueBridge]) {
+    self.load = load
+  }
+
+  func bridges(for generation: UUID) async throws -> [DiscoveredHueBridge] {
+    try Task.checkCancellation()
+    let now = clock.now
+    cooldowns = cooldowns.filter { $0.value > now }
+    // Joining an in-flight lookup does not make another request to the discovery service.
+    guard request != nil || cooldowns[generation] == nil else { return [] }
+    cooldowns[generation] = now.advanced(by: Self.cooldown)
+
+    let waiterID = UUID()
+    let bridges: [DiscoveredHueBridge] = await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        waiters[waiterID] = continuation
+        if request == nil { startRequest() }
+      }
+    } onCancel: {
+      Task { @MainActor in self.cancel(waiterID) }
+    }
+    try Task.checkCancellation()
+    return bridges
+  }
+
+  private func startRequest() {
+    let requestID = UUID()
+    request = (requestID, Task {
+      let bridges = (try? await load()) ?? []
+      guard request?.id == requestID else { return }
+      request = nil
+      let pending = waiters.values
+      waiters.removeAll()
+      for waiter in pending { waiter.resume(returning: bridges) }
+    })
+  }
+
+  private func cancel(_ waiterID: UUID) {
+    guard let waiter = waiters.removeValue(forKey: waiterID) else { return }
+    if waiters.isEmpty {
+      request?.task.cancel()
+      request = nil
+    }
+    waiter.resume(returning: [])
   }
 }
