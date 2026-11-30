@@ -63,12 +63,14 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
           groupCount += groups.count
           let bridgeLabel = Self.label(for: record, among: current)
           items += groups.map { group in
-            HueGroupItem(group: group, bridge: record, bridgeLabel: bridgeLabel) { [weak self] group in
+            HueGroupItem(group: group, bridge: record, bridgeLabel: bridgeLabel) { [weak self] item in
               guard let self else { return }
+              let group = item.group
               let current = objects.compactMap { $0 as? HueGroupItem }.first {
                 $0.bridgeID == record.id && $0.group.id == group.id && $0.group.kind == group.kind
               }
-              current?.updateGroup(group)
+              guard let current else { return }
+              if current !== item { current.updateGroup(group) }
               reportScanFinished()
             }
           }

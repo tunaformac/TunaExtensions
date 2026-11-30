@@ -6,7 +6,12 @@ import XCTest
 
 final class HueActionTests: XCTestCase {
   @MainActor
-  func testPowerActionsStayAvailableForCachedGroupStates() {
+  func testGroupStateRanksTheDefaultWithoutHidingEitherPowerAction() throws {
+    let hue = try HueExtension(bundle: Bundle(for: HueExtension.self))
+    let declaration = try XCTUnwrap(hue.declaration)
+    for type in declaration.typeRegistrations {
+      TypeRegistry.shared.register(type.typeID, inheritsFrom: type.inheritsFrom)
+    }
     let catalog = HueActions(
       definition: ActionCatalogDefinition(identifier: "hue.actions", name: "Hue Actions")
     )
@@ -14,12 +19,12 @@ final class HueActionTests: XCTestCase {
       ScoreResult(object: action, score: 1, ranges: [], sourceCatalogIdentifier: catalog.identifier)
     }
     let bridge = HueConnection(address: "hue-bridge.test", id: "001788fffe123456")
-    let cases: [(isOn: Bool?, isOffline: Bool?, expected: Set<String>)] = [
-      (false, false, ["on", "off"]),
-      (true, false, ["on", "off"]),
-      (false, true, ["on", "off", "check-connection"]),
-      (true, true, ["on", "off", "check-connection"]),
-      (nil, nil, ["on", "off"]),
+    let cases: [(isOn: Bool?, isOffline: Bool?, available: Set<String>, preferred: String)] = [
+      (false, false, ["on", "off"], "on"),
+      (true, false, ["on", "off"], "off"),
+      (false, true, ["on", "off", "check-connection"], "check-connection"),
+      (true, true, ["on", "off", "check-connection"], "check-connection"),
+      (nil, nil, ["on", "off"], "on"),
     ]
 
     for state in cases {
@@ -28,14 +33,13 @@ final class HueActionTests: XCTestCase {
         isOn: state.isOn, isOffline: state.isOffline
       )
       let item = HueGroupItem(group: group, bridge: bridge, bridgeLabel: "Demo Hue Bridge") { _ in }
-      let available = SearchResultFiltering.filterActions(
+      let available = Set(SearchResultFiltering.filterActions(
         results, selectedSubject: item, resolvedSubjects: []
-      )
+      ).map(\.object.id))
 
-      XCTAssertEqual(
-        Set(available.map(\.object.id)), state.expected,
-        "Power on: \(String(describing: state.isOn)), offline: \(String(describing: state.isOffline))"
-      )
+      XCTAssertEqual(available, state.available)
+      let ranking = try XCTUnwrap(declaration.defaultActionRankings.first { $0.typeID == item.typeID })
+      XCTAssertEqual(ranking.actions.first { available.contains($0.actionID) }?.actionID, state.preferred)
     }
   }
 }

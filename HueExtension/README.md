@@ -24,7 +24,7 @@ If you used the earlier standalone build, connect your bridges again after insta
 ## Turn a room on or off
 
 1. Search for the room by name in Tuna and select the **Hue Room** result.
-2. Press **Tab**, then choose **Turn On** or **Turn Off**. To switch it back, search for the room again and choose the other action.
+2. Press **Return** to use the suggested action. Tuna suggests **Turn Off** for a group that's on and **Turn On** for a group that's off. Press **Tab** to choose either action directly.
 
    <img src="../media/screenshots/hue/05-turn-on-light.png" alt="Bedroom selected in Tuna with the Turn On action" width="360">
    <img src="../media/screenshots/hue/06-turn-off-light.png" alt="Living room selected in Tuna with the Turn Off action" width="360">

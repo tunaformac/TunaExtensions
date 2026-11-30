@@ -4,6 +4,7 @@ import TunaKit
 
 extension TypeID {
   static let hueGroup = TypeID("com.tuna.type.hue-group")
+  static let hueGroupOn = TypeID(hueGroup.rawValue + "-on")
 }
 
 final class ConnectHueBridgeItem: CatalogEntity, Runnable, CommandResultHistoryProviding, @unchecked Sendable {
@@ -51,21 +52,21 @@ final class HueGroupItem: CatalogEntity, @unchecked Sendable {
   private let bridgeName: String
   private let bridgeLabel: String
   private let state: OSAllocatedUnfairLock<HueGroup>
-  private let didCheckConnection: @MainActor (HueGroup) -> Void
+  private let didUpdateGroup: @MainActor (HueGroupItem) -> Void
 
   var group: HueGroup { state.withLock { $0 } }
 
   init(
     group: HueGroup, bridge: HueConnection, bridgeLabel: String,
-    didCheckConnection: @escaping @MainActor (HueGroup) -> Void
+    didUpdateGroup: @escaping @MainActor (HueGroupItem) -> Void
   ) {
     bridgeID = bridge.id
     bridgeName = bridge.name
     self.bridgeLabel = bridgeLabel
-    self.didCheckConnection = didCheckConnection
+    self.didUpdateGroup = didUpdateGroup
     state = OSAllocatedUnfairLock(initialState: group)
     super.init(id: "\(bridge.id)/\(group.kind.rawValue)/\(group.id)", title: group.name, path: nil)
-    typeID = .hueGroup
+    updateActionType(for: group.isOn)
   }
 
   override var detail: String? {
@@ -74,12 +75,22 @@ final class HueGroupItem: CatalogEntity, @unchecked Sendable {
     return group.isOffline == true ? "Offline · \(location)" : location
   }
 
+  @MainActor
   func updatePower(_ on: Bool) {
-    state.withLock { $0.isOn = on }
+    var latest = group
+    latest.isOn = on
+    updateGroup(latest)
+    didUpdateGroup(self)
   }
 
+  @MainActor
   func updateGroup(_ group: HueGroup) {
     state.withLock { $0 = group }
+    updateActionType(for: group.isOn)
+  }
+
+  private func updateActionType(for power: Bool?) {
+    typeID = power == true ? .hueGroupOn : .hueGroup
   }
 
   @MainActor
@@ -96,7 +107,7 @@ final class HueGroupItem: CatalogEntity, @unchecked Sendable {
       return .failure("Couldn’t confirm whether the lights in “\(title)” are reachable.")
     }
     updateGroup(latest)
-    didCheckConnection(latest)
+    didUpdateGroup(self)
     if isOffline {
       return .failure("All lights in “\(title)” are unreachable. Check that they have power.")
     }

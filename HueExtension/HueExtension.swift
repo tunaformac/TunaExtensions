@@ -23,15 +23,21 @@ public final class HueExtension: Extension {
       ],
       typeRegistrations: [
         TypeRegistrationDefinition(typeID: .hueGroup, displayName: "Hue Groups", inheritsFrom: [.entity]),
+        TypeRegistrationDefinition(typeID: .hueGroupOn, inheritsFrom: [.hueGroup]),
       ],
       defaultActionRankings: [
-        DefaultActionRankingDefinition(
-          typeID: .hueGroup,
-        actions: ["check-connection", "on", "off"].map {
-          ActionReference(catalogIdentifier: "hue.actions", actionID: $0)
-        }
-        ),
+        Self.ranking(for: .hueGroup, powerActions: ["on", "off"]),
+        Self.ranking(for: .hueGroupOn, powerActions: ["off", "on"]),
       ]
+    )
+  }
+
+  private static func ranking(for type: TypeID, powerActions: [String]) -> DefaultActionRankingDefinition {
+    DefaultActionRankingDefinition(
+      typeID: type,
+      actions: (["check-connection"] + powerActions).map {
+        ActionReference(catalogIdentifier: "hue.actions", actionID: $0)
+      }
     )
   }
 }
