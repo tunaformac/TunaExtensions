@@ -100,7 +100,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     return duplicate ? "\(record.name) (\(record.id.uppercased()))" : record.name
   }
 
-  private func bridgeCommand(manage: Bool, first: Bool = false) -> CatalogItem {
+  func bridgeCommand(manage: Bool, first: Bool = false) -> CatalogItem {
     let title = manage ? "Manage Hue Bridges" : (first ? "Connect First Hue Bridge" : "Add Hue Bridge")
     let command = CommandItem(
       id: manage ? "manage-bridges" : "connect-bridge",
@@ -109,33 +109,50 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       detail: "Philips Hue", tintColor: .systemOrange,
       headlessEligibility: .requiresInterface, executionPolicy: .dismiss
     ) { [weak self] in
-      guard let self, !connecting else { return .success }
-      connecting = true
-      defer { connecting = false }
-      do {
-        let changed = try await (manage ? Self.manageBridges() : HuePairing.connect())
-        if changed { await scan() }
-        return .success
-      } catch {
-        return .failure(error.localizedDescription)
-      }
+      .background(CommandBackgroundTask(title: title) { [weak self] in
+        guard let self else { return .failure(message: "Hue Groups is no longer available.") }
+        return await self.runBridgeCommand(manage: manage)
+      })
     }
     return manage ? command : ConnectHueBridgeItem(command: command, first: first)
   }
 
-  private static func manageBridges() throws -> Bool {
+  private func runBridgeCommand(manage: Bool) async -> CommandTaskCompletion {
+    guard !connecting else { return .failure(message: "A Hue bridge dialog is already open.") }
+    connecting = true
+    defer { connecting = false }
+    do {
+      try Task.checkCancellation()
+      if manage {
+        if try await Self.manageBridges() { await refreshAfterBridgeChange() }
+      } else if let name = try await HuePairing.connect() {
+        await refreshAfterBridgeChange()
+        try await HuePairing.showConnectionConfirmation(for: name)
+      }
+      try Task.checkCancellation()
+      return .successWithoutResult()
+    } catch {
+      return .failure(message: Task.isCancelled ? "Hue bridge task was cancelled." : error.localizedDescription)
+    }
+  }
+
+  private func refreshAfterBridgeChange() async {
+    // A saved connection change still needs a scan if the user cancels the task.
+    await Task { await scan() }.value
+  }
+
+  private static func manageBridges() async throws -> Bool {
     let records = try HueConnections.records()
     let sorted = records.values.sorted {
       let order = $0.name.localizedStandardCompare($1.name)
       return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
     }
-    NSApp.activate()
     let alert = makeHueAlert()
     alert.messageText = "Manage Hue Bridges"
     guard !sorted.isEmpty else {
       alert.informativeText = "No Hue bridges are connected. Use Connect First Hue Bridge to connect one."
       alert.addButton(withTitle: "Done")
-      alert.runModal()
+      _ = try await presentHueAlert(alert)
       return false
     }
 
@@ -148,9 +165,8 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       "\(label(for: $0, among: records)) · \($0.address)"
     })
     alert.accessoryView = picker
-    guard alert.runModal() == .alertSecondButtonReturn,
+    guard try await presentHueAlert(alert) == .alertSecondButtonReturn,
           sorted.indices.contains(picker.indexOfSelectedItem) else { return false }
-    alert.window.orderOut(nil)
 
     let record = sorted[picker.indexOfSelectedItem]
     let confirm = makeHueAlert()
@@ -169,7 +185,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       return nil
     }
     defer { if let escape { NSEvent.removeMonitor(escape) } }
-    guard confirm.runModal() == .alertSecondButtonReturn else { return false }
+    guard try await presentHueAlert(confirm) == .alertSecondButtonReturn else { return false }
     try HueConnections.disconnect(record.id)
     return true
   }

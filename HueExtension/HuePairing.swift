@@ -3,15 +3,14 @@ import SwiftUI
 
 @MainActor
 enum HuePairing {
-  static func connect() async throws -> Bool {
+  static func connect() async throws -> String? {
     var manual = false
     while true {
+      try Task.checkCancellation()
       let result = try await (manual ? connectManually() : connectAutomatically())
       switch result {
-      case .connected(let name):
-        showConnectionConfirmation(for: name)
-        return true
-      case .cancelled: return false
+      case .connected(let name): return name
+      case .cancelled: return nil
       case .switchMode: manual.toggle()
       case .refresh: break
       }
@@ -28,7 +27,7 @@ enum HuePairing {
     prompt.show()
     defer {
       prompt.cancelPairing = nil
-      prompt.close()
+      prompt.dismiss()
     }
     let pairing = Task { () throws -> String? in
       let connected = Set(try HueConnections.records().keys)
@@ -62,21 +61,29 @@ enum HuePairing {
     }
     prompt.cancelPairing = { pairing.cancel() }
     do {
-      let name = try await pairing.value
+      let name = try await withTaskCancellationHandler {
+        try await pairing.value
+      } onCancel: {
+        pairing.cancel()
+        Task { @MainActor in prompt.dismiss() }
+      }
+      if let name { return .connected(name) }
+      try Task.checkCancellation()
       if prompt.refreshRequested { return .refresh }
-      return name.map(ConnectionResult.connected) ?? .cancelled
+      return .cancelled
     } catch {
+      try Task.checkCancellation()
       if prompt.manual { return .switchMode }
       if prompt.refreshRequested { return .refresh }
       if pairing.isCancelled { return .cancelled }
-      prompt.close()
+      prompt.dismiss()
       let alert = makeHueAlert()
       alert.messageText = "Couldn’t connect to Hue Bridge"
       alert.informativeText = error.localizedDescription
       alert.addButton(withTitle: "Refresh")
       alert.addButton(withTitle: "Cancel")
       alert.addButton(withTitle: "Enter IP Address…")
-      switch alert.runModal() {
+      switch try await presentHueAlert(alert) {
       case .alertFirstButtonReturn: return .refresh
       case .alertThirdButtonReturn: return .switchMode
       default: return .cancelled
@@ -110,7 +117,7 @@ enum HuePairing {
       field.widthAnchor.constraint(equalToConstant: 320).isActive = true
     }
     let link = NSButton(
-      title: "Connect automatically", target: NSApp, action: NSSelectorFromString("stopModal")
+      title: "Connect automatically", target: nil, action: nil
     )
     link.isBordered = false
     link.contentTintColor = .linkColor
@@ -119,9 +126,7 @@ enum HuePairing {
     alert.accessoryView = form
     alert.layout()
     alert.window.initialFirstResponder = addressField
-    NSApp.activate()
-    let response = alert.runModal()
-    alert.window.orderOut(nil)
+    let response = try await presentHueAlert(alert, alternate: link)
     if response == .stop { return .switchMode }
     guard response == .alertFirstButtonReturn else { return .cancelled }
 
@@ -132,11 +137,11 @@ enum HuePairing {
     return .connected(name)
   }
 
-  private static func showConnectionConfirmation(for name: String) {
+  static func showConnectionConfirmation(for name: String) async throws {
     let alert = makeHueAlert()
     alert.messageText = "Successfully connected to Hue bridge “\(name)”"
     alert.addButton(withTitle: "Done")
-    alert.runModal()
+    _ = try await presentHueAlert(alert)
   }
 }
 
@@ -206,6 +211,7 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   }
 
   func choose(from bridges: [DiscoveredHueBridge]) async -> (DiscoveredHueBridge, String)? {
+    guard !Task.isCancelled else { return nil }
     self.bridges = bridges
     table.reloadData()
     message.stringValue = bridges.isEmpty
@@ -331,17 +337,17 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
     selection != nil
   }
 
-  func close() {
+  func dismiss() {
     alert.window.orderOut(nil)
-  }
-
-  @objc private func cancelPressed() {
-    close()
-    cancelPairing?()
     selection?.resume(returning: nil)
     selection = nil
     retry?.resume(returning: false)
     retry = nil
+  }
+
+  @objc private func cancelPressed() {
+    cancelPairing?()
+    dismiss()
   }
 
   @objc private func connectPressed() {
@@ -471,10 +477,68 @@ private final class HueAlert: NSAlert {
             .first(where: { $0.image === icon }) else { return }
     iconView.frame.origin.x = content.bounds.midX - iconView.frame.width / 2
   }
+}
 
-  override func runModal() -> NSApplication.ModalResponse {
-    layout()
-    return super.runModal()
+// Keep the main actor free to close the window when Tuna cancels the background task.
+@MainActor
+func presentHueAlert(
+  _ alert: NSAlert, alternate: NSButton? = nil
+) async throws -> NSApplication.ModalResponse {
+  try await HueAlertPresentation(alert: alert, alternate: alternate).response()
+}
+
+@MainActor
+private final class HueAlertPresentation: NSObject, NSWindowDelegate {
+  private let alert: NSAlert
+  private let alternate: NSButton?
+  private var pending: CheckedContinuation<NSApplication.ModalResponse, Never>?
+
+  init(alert: NSAlert, alternate: NSButton?) {
+    self.alert = alert
+    self.alternate = alternate
+  }
+
+  func response() async throws -> NSApplication.ModalResponse {
+    try Task.checkCancellation()
+    let result = await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        pending = continuation
+        alert.layout()
+        for button in alert.buttons {
+          button.target = self
+          button.action = #selector(buttonPressed)
+        }
+        alternate?.target = self
+        alternate?.action = #selector(buttonPressed)
+        alert.window.delegate = self
+        NSApp.activate()
+        alert.window.makeKeyAndOrderFront(nil)
+      }
+    } onCancel: {
+      Task { @MainActor in finish(.abort) }
+    }
+    try Task.checkCancellation()
+    return result
+  }
+
+  @objc private func buttonPressed(_ button: NSButton) {
+    if button === alternate {
+      finish(.stop)
+    } else if let index = alert.buttons.firstIndex(of: button) {
+      finish(.init(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index))
+    }
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    finish(.abort)
+  }
+
+  private func finish(_ result: NSApplication.ModalResponse) {
+    guard let pending else { return }
+    self.pending = nil
+    alert.window.delegate = nil
+    alert.window.orderOut(nil)
+    pending.resume(returning: result)
   }
 }
 

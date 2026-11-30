@@ -1,9 +1,30 @@
 import Foundation
+import TunaKit
 import XCTest
 
 @testable import TunaHue
 
 final class HuePairingTests: XCTestCase {
+  @MainActor
+  func testBridgeCommandsReturnBackgroundWorkBeforeInteraction() async throws {
+    let catalog = HueCatalog(definition: .init(
+      identifier: "hue.groups", name: "Hue Groups", enabledByDefault: true, settings: []
+    ))
+
+    let commands = [
+      catalog.bridgeCommand(manage: false, first: true),
+      catalog.bridgeCommand(manage: false),
+      catalog.bridgeCommand(manage: true),
+    ]
+    for item in commands {
+      let command = try XCTUnwrap(item as? any Runnable)
+      guard case .background = await command.run() else {
+        XCTFail("\(item.title) must return before its dialog opens.")
+        continue
+      }
+    }
+  }
+
   func testPairingRetriesAfterLinkButtonRequiredAndReturnsApplicationKey() async throws {
     let fixture = PairingFixture()
     let bridge = try makeHueTestBridge(key: nil) { request in
