@@ -31,7 +31,7 @@ enum OpenTerminalHereSettings {
     label: "Terminal",
     defaultValue: TerminalApp.terminal.id,
     description:
-      "The app Open Terminal Here opens. Tuna shows an error if it is not installed instead of using another app.",
+      "The app Open Terminal Here opens. If it is not installed, the action fails instead of opening another app.",
     options: TerminalApp.all.map { .init(value: $0.id, label: $0.name) }
   )
 

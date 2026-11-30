@@ -16,8 +16,8 @@ It applies to:
   written first, because a name can end in a space. If no such path exists, it is tried again with
   surrounding whitespace removed.
 
-If the chosen terminal is not installed, the action fails and says so. It never opens a different
-app.
+If the chosen terminal is not installed, the action fails instead of opening another app (Tuna
+beeps; `tuna run` prints why).
 
 ## Terminals
 
@@ -41,8 +41,8 @@ Notes:
   request may still be pending and a second window could be a duplicate.
 - **iTerm2:** iTerm2 imports a folder whose name ends in `.its`, `.itermtab`, `.itr`,
   `.iterm2arrangement`, `.it2triggers`, `.iterm2passwords`, or `.itermcolors` as a settings file
-  instead of opening it. The action reports an error for those folders. Choose another terminal to
-  open them.
+  instead of opening it. The action fails for those folders. Choose another terminal to open
+  them.
 
 ## Privacy
 
