@@ -6,7 +6,7 @@ import XCTest
 
 final class HueActionTests: XCTestCase {
   @MainActor
-  func testGroupStateDeterminesAvailableActions() {
+  func testPowerActionsStayAvailableForCachedGroupStates() {
     let catalog = HueActions(
       definition: ActionCatalogDefinition(identifier: "hue.actions", name: "Hue Actions")
     )
@@ -14,11 +14,12 @@ final class HueActionTests: XCTestCase {
       ScoreResult(object: action, score: 1, ranges: [], sourceCatalogIdentifier: catalog.identifier)
     }
     let bridge = HueConnection(address: "hue-bridge.test", id: "001788fffe123456", path: "")
-    let cases: [(isOn: Bool, isOffline: Bool, expected: Set<String>)] = [
-      (false, false, ["on"]),
-      (true, false, ["off"]),
-      (false, true, ["check-connection"]),
-      (true, true, ["check-connection"]),
+    let cases: [(isOn: Bool?, isOffline: Bool?, expected: Set<String>)] = [
+      (false, false, ["on", "off"]),
+      (true, false, ["on", "off"]),
+      (false, true, ["on", "off", "check-connection"]),
+      (true, true, ["on", "off", "check-connection"]),
+      (nil, nil, ["on", "off"]),
     ]
 
     for state in cases {
@@ -33,7 +34,7 @@ final class HueActionTests: XCTestCase {
 
       XCTAssertEqual(
         Set(available.map(\.object.id)), state.expected,
-        "Power on: \(state.isOn), offline: \(state.isOffline)"
+        "Power on: \(String(describing: state.isOn)), offline: \(String(describing: state.isOffline))"
       )
     }
   }

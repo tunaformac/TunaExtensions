@@ -39,13 +39,10 @@ public final class HueActions: ActionCatalog {
       guard let item = subject as? HueGroupItem else {
         return .failure("Choose a Hue room or zone.")
       }
-      let group = item.group
-      guard group.isOffline != true else {
-        return .failure("All lights in this group are offline.")
-      }
+      let lightID = item.group.lightID
       do {
         try await HueConnections.use(item.bridgeID) { bridge in
-          try await bridge.setPower(on, lightID: group.lightID)
+          try await bridge.setPower(on, lightID: lightID)
         }
         item.updatePower(on)
         return .success
@@ -54,11 +51,7 @@ public final class HueActions: ActionCatalog {
       }
     }
     action.supportedSubjectTypes = [.hueGroup]
-    action.subjectPredicate = { subject in
-      guard let item = subject as? HueGroupItem else { return false }
-      let group = item.group
-      return group.isOffline != true && group.isOn != on
-    }
+    action.subjectPredicate = { $0 is HueGroupItem }
     action.systemSymbolName = symbol
     action.executionPolicy = .keepVisible
     return action
