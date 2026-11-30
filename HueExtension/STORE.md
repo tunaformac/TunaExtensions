@@ -2,9 +2,9 @@
 categories: [productivity]
 tags: [Philips Hue, smart home, lighting]
 warnings: [network]
-developer_url: https://github.com/bjesuiter/tuna-hue
-support_url: https://github.com/bjesuiter/tuna-hue/issues
-privacy_url: https://github.com/bjesuiter/tuna-hue/blob/main/packages/plugin/PRIVACY.md
+developer_url: https://github.com/tunaformac/TunaExtensions
+support_url: https://github.com/tunaformac/TunaExtensions/tree/main/HueExtension
+privacy_url: https://github.com/tunaformac/TunaExtensions/blob/main/HueExtension/README.md#privacy
 ---
 
 Turn Philips Hue rooms and zones on or off directly from Tuna. Search for a room by name, press Tab, and choose **Turn On** or **Turn Off**. If a light is offline, use **Check Connection** to refresh its status.
