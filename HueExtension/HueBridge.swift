@@ -16,6 +16,11 @@ struct HueGroup: Sendable {
   let isOffline: Bool?
 }
 
+struct HueGroupSnapshot: Sendable {
+  let groups: [HueGroup]
+  let hasReachabilityData: Bool
+}
+
 enum HueError: LocalizedError {
   case configuration(String)
   case authorization
@@ -87,7 +92,7 @@ struct HueBridge: Sendable {
     }
   }
 
-  func groups() async throws -> [HueGroup] {
+  func groups() async throws -> HueGroupSnapshot {
     async let rooms: [GroupResource] = request(HueGroupKind.room.rawValue)
     async let zones: [GroupResource] = request(HueGroupKind.zone.rawValue)
     async let groupedLights: [GroupedLight]? = try? request("grouped_light")
@@ -98,9 +103,15 @@ struct HueBridge: Sendable {
     for light in await groupedLights ?? [] {
       power[light.id] = light.on?.on
     }
-    let reachability = await LightReachability(lights: lights ?? [], connectivity: connectivity ?? [])
-    return groups(from: roomResources, kind: .room, power: power, reachability: reachability)
-      + groups(from: zoneResources, kind: .zone, power: power, reachability: reachability)
+    let (lightResources, zigbeeConnectivity) = await (lights, connectivity)
+    let reachability = LightReachability(
+      lights: lightResources ?? [], connectivity: zigbeeConnectivity ?? []
+    )
+    let roomGroups = groups(from: roomResources, kind: .room, power: power, reachability: reachability)
+    let zoneGroups = groups(from: zoneResources, kind: .zone, power: power, reachability: reachability)
+    return HueGroupSnapshot(
+      groups: roomGroups + zoneGroups, hasReachabilityData: lightResources != nil && zigbeeConnectivity != nil
+    )
   }
 
   func name() async throws -> String? {

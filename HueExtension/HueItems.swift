@@ -97,7 +97,7 @@ final class HueGroupItem: CatalogEntity, @unchecked Sendable {
   func checkConnection() async throws -> ActionResult {
     let selected = group
     let groups = try await HueConnections.use(bridgeID) { bridge in
-      try await bridge.groups()
+      try await bridge.groups().groups
     }
     try Task.checkCancellation()
     guard let latest = groups.first(where: { $0.id == selected.id && $0.kind == selected.kind }) else {

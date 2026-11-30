@@ -11,6 +11,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   private let logger = Logger(subsystem: "com.brnbw.tuna.plugins.hue", category: "catalog")
   private var scanID = UUID()
   private var status = "Waiting for first scan"
+  private var bridgesWithoutReachability = 0
   private var connecting = false
 
   public required init(definition: CatalogDefinition) {
@@ -25,26 +26,26 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     do {
       let records = try HueConnections.records()
       let groupsByBridge = await withTaskGroup(
-        of: (String, Result<[HueGroup], Error>).self
+        of: (String, Result<HueGroupSnapshot, Error>).self
       ) { tasks in
         for id in records.keys {
           tasks.addTask {
             do {
-              let groups = try await HueConnections.use(id) { bridge in
+              let (snapshot, name) = try await HueConnections.use(id) { bridge in
                 async let name = try? bridge.name()
-                let groups = try await bridge.groups()
-                return (groups, await name)
+                let snapshot = try await bridge.groups()
+                return (snapshot, await name)
               }
-              if let name = groups.1, let generation = records[id]?.generation {
+              if let name, let generation = records[id]?.generation {
                 try? await HueConnections.updateName(name, for: id, generation: generation)
               }
-              return (id, .success(groups.0))
+              return (id, .success(snapshot))
             } catch {
               return (id, .failure(error))
             }
           }
         }
-        var results: [String: Result<[HueGroup], Error>] = [:]
+        var results: [String: Result<HueGroupSnapshot, Error>] = [:]
         for await (id, result) in tasks { results[id] = result }
         return results
       }
@@ -55,14 +56,16 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       }
       var groupCount = 0
       var failed = 0
+      var missingReachability = 0
       for id in current.keys.sorted() {
         guard let record = current[id], records[id]?.generation == record.generation,
               let result = groupsByBridge[id] else { continue }
         switch result {
-        case .success(let groups):
-          groupCount += groups.count
+        case .success(let snapshot):
+          groupCount += snapshot.groups.count
+          if !snapshot.hasReachabilityData { missingReachability += 1 }
           let bridgeLabel = Self.label(for: record, among: current)
-          items += groups.map { group in
+          items += snapshot.groups.map { group in
             HueGroupItem(group: group, bridge: record, bridgeLabel: bridgeLabel) { [weak self] item in
               guard let self else { return }
               let group = item.group
@@ -82,9 +85,11 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       items.append(bridgeCommand(manage: false, first: current.isEmpty))
       status = current.isEmpty ? "No Hue bridges connected"
         : "Loaded \(groupCount) Hue groups from \(current.count - failed) of \(current.count) bridges"
+      bridgesWithoutReachability = missingReachability
     } catch {
       guard scanID == currentScan, !Task.isCancelled else { return }
       status = error.localizedDescription
+      bridgesWithoutReachability = 0
       logger.error("Hue catalog scan failed: \(self.status, privacy: .private)")
     }
     objects = items
@@ -92,7 +97,14 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   public func diagnosticsSnapshot() -> CatalogDiagnosticsSnapshot {
-    CatalogDiagnosticsSnapshot(metrics: ["Hue": .text(status)])
+    var snapshot = CatalogDiagnosticsSnapshot(metrics: ["Hue": .text(status)])
+    if bridgesWithoutReachability > 0 {
+      let bridgeLabel = bridgesWithoutReachability == 1 ? "bridge" : "bridges"
+      snapshot.setAvailabilityStatus(
+        .degraded("Light reachability could not be loaded for \(bridgesWithoutReachability) Hue \(bridgeLabel).")
+      )
+    }
+    return snapshot
   }
 
   private static func label(for record: HueConnection, among records: [String: HueConnection]) -> String {

@@ -5,7 +5,9 @@ import XCTest
 
 final class HueGroupTests: XCTestCase {
   func testLoadsRoomsAndZonesWithPowerAndReachability() async throws {
-    let groups = try await Self.makeGroupFixtureBridge().groups()
+    let snapshot = try await Self.makeGroupFixtureBridge().groups()
+    XCTAssertTrue(snapshot.hasReachabilityData)
+    let groups = snapshot.groups
     XCTAssertEqual(groups.count, 3)
 
     let bedroom = try XCTUnwrap(groups.first { $0.name == "Bedroom" })
@@ -25,21 +27,30 @@ final class HueGroupTests: XCTestCase {
     XCTAssertEqual(downstairs.isOffline, false, "The zone has at least one reachable light.")
   }
 
-  func testLoadsRoomsAndZonesWhenZigbeeConnectivityIsUnavailable() async throws {
-    let groups = try await Self.makeGroupFixtureBridge(zigbeeStatus: 503).groups()
-    XCTAssertEqual(groups.map(\.name).sorted(), ["Bedroom", "Downstairs", "Kitchen"])
-    XCTAssertEqual(groups.filter { $0.isOn == true }.map(\.name).sorted(), ["Bedroom", "Downstairs"])
-    XCTAssertEqual(groups.filter { $0.isOn == false }.map(\.name), ["Kitchen"])
-    for group in groups {
-      XCTAssertNil(group.isOffline, "Reachability should be unknown for \(group.name).")
+  func testLoadsRoomsAndZonesWithUnknownReachabilityWhenAReachabilityRequestFails() async throws {
+    let unavailableResources = ["light", "zigbee_connectivity"]
+    for resource in unavailableResources {
+      let snapshot = try await Self.makeGroupFixtureBridge(unavailableResource: resource).groups()
+      XCTAssertFalse(snapshot.hasReachabilityData, "Expected degraded reachability when \(resource) fails.")
+      let groups = snapshot.groups
+      XCTAssertEqual(groups.map(\.name).sorted(), ["Bedroom", "Downstairs", "Kitchen"])
+      XCTAssertEqual(groups.filter { $0.isOn == true }.map(\.name).sorted(), ["Bedroom", "Downstairs"])
+      XCTAssertEqual(groups.filter { $0.isOn == false }.map(\.name), ["Kitchen"])
+      for group in groups {
+        XCTAssertNil(group.isOffline, "Reachability should be unknown for \(group.name).")
+      }
     }
   }
 
-  private static func makeGroupFixtureBridge(zigbeeStatus: Int = 200) throws -> HueBridge {
+  private static func makeGroupFixtureBridge(unavailableResource: String? = nil) throws -> HueBridge {
     try makeHueTestBridge { request in
       guard request.httpMethod == "GET",
             request.value(forHTTPHeaderField: "hue-application-key") == "fixture-key" else {
         return (403, "")
+      }
+      if let unavailableResource,
+         request.url?.path == "/clip/v2/resource/\(unavailableResource)" {
+        return (503, "")
       }
       switch request.url?.path {
       case "/clip/v2/resource/room":
@@ -90,7 +101,6 @@ final class HueGroupTests: XCTestCase {
           ]}
           """)
       case "/clip/v2/resource/zigbee_connectivity":
-        guard zigbeeStatus == 200 else { return (zigbeeStatus, "") }
         return (200, """
           {"errors":[],"data":[
             {"owner":{"rid":"00000000-0000-4000-8000-000000000033","rtype":"device"},"status":"disconnected"},
