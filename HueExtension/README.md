@@ -47,7 +47,7 @@ The extension includes no analytics or advertising.
 
 ### What if Tuna can’t find my bridge?
 
-Check that your bridge is powered on and on the same network as your Mac. If you already have the bridge’s ID and an application key, choose **Connect manually…** and enter those along with the bridge’s local address.
+Check that your bridge is powered on and on the same network as your Mac. Choose **Connect manually…**, enter the bridge’s local IPv4 address, and press its physical link button when prompted.
 
 ### Do I need to reconnect my bridges if I used the standalone build?
 
