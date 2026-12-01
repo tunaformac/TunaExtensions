@@ -15,10 +15,13 @@ final class HueBridgeWindow: NSObject, NSWindowDelegate {
   private let model: HueBridgeManagerModel
 
   /// Opens the bridge manager, or brings the open one to the front.
-  static func show(onChange: @escaping @MainActor () -> Void) {
+  static func show(
+    onChange: @escaping @MainActor () -> Void, onAdd: @escaping @MainActor () async throws -> Void
+  ) {
     let controller = open ?? HueBridgeWindow()
     open = controller
     controller.model.onChange = onChange
+    controller.model.onAdd = onAdd
     if !controller.model.busy && !controller.model.hasEdits { controller.model.reload() }
     controller.bringToFront()
     // Tuna dismisses its panel after the command returns, which can reactivate the
@@ -86,6 +89,7 @@ final class HueBridgeManagerModel {
   var confirmingRemoval = false
 
   @ObservationIgnored var onChange: @MainActor () -> Void = {}
+  @ObservationIgnored var onAdd: @MainActor () async throws -> Void = {}
   @ObservationIgnored private var tested: HueConnections.TestedAddress?
   @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -109,6 +113,17 @@ final class HueBridgeManagerModel {
   }
 
   func revert() { load() }
+
+  /// Runs the same pairing flow as Add Hue Bridge, then selects the new bridge.
+  func add() {
+    let known = Set(rows.map(\.id))
+    run(Status(kind: .progress, text: "Adding a Hue bridge…")) { [self] in
+      try await onAdd()
+      let added = HueConnections.managementRows().first { !known.contains($0.id) }
+      reload(selecting: added?.id)
+      return added.map { Status(kind: .success, text: "Added “\($0.trimmedDisplayName)”.") }
+    }
+  }
 
   func save() {
     guard let row = selected else { return }
@@ -153,7 +168,7 @@ final class HueBridgeManagerModel {
   }
 
   /// Runs one bridge operation while the list and fields are locked.
-  private func run(_ progress: Status, _ operation: @escaping @MainActor () async throws -> Status) {
+  private func run(_ progress: Status, _ operation: @escaping @MainActor () async throws -> Status?) {
     guard work == nil else { return }
     busy = true
     status = progress
@@ -179,20 +194,35 @@ struct HueBridgeManagerView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      List(model.rows, selection: $model.selection) { row in
-        VStack(alignment: .leading, spacing: 2) {
-          Text(row.trimmedDisplayName).lineLimit(1)
-          Text(Self.host(of: row))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+      VStack(spacing: 0) {
+        List(model.rows, selection: $model.selection) { row in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(row.trimmedDisplayName).lineLimit(1)
+            Text(Self.host(of: row))
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+          .padding(.vertical, 3)
         }
-        .padding(.vertical, 3)
+        .listStyle(.sidebar)
+        .accessibilityLabel("Saved Hue bridges")
+
+        Divider()
+        HStack {
+          Button(action: model.add) {
+            Image(systemName: "plus").frame(width: 22, height: 22)
+          }
+          .buttonStyle(.borderless)
+          .help("Add Hue Bridge")
+          .accessibilityLabel("Add Hue Bridge")
+          Spacer()
+        }
+        .padding(.horizontal, 10)
+        .frame(height: Self.barHeight)
       }
-      .listStyle(.sidebar)
       .disabled(model.busy)
       .frame(width: 220)
-      .accessibilityLabel("Saved Hue bridges")
 
       Divider()
 
@@ -202,7 +232,7 @@ struct HueBridgeManagerView: View {
         } else {
           ContentUnavailableView(
             "No Hue Bridges", systemImage: "lightbulb.slash",
-            description: Text("Run Add Hue Bridge in Tuna to connect one.")
+            description: Text("Click + to add a Hue bridge.")
           )
         }
       }
@@ -251,9 +281,13 @@ struct HueBridgeManagerView: View {
           .disabled(!model.hasEdits)
       }
       .disabled(model.busy)
-      .padding(12)
+      .padding(.horizontal, 12)
+      .frame(height: Self.barHeight)
     }
   }
+
+  /// Shared height so the sidebar and detail bottom bars line up.
+  private static let barHeight: CGFloat = 52
 
   private static func host(of row: ExtensionConnectionRecord) -> String {
     let url = row.trimmedBaseURLString

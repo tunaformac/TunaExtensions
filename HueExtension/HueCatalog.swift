@@ -114,12 +114,24 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   func bridgeCommand(first: Bool = false) -> CatalogItem {
     let title = first ? "Connect First Hue Bridge" : "Add Hue Bridge"
     let command = connectionCommand(id: "connect-bridge", title: title, symbol: "link") { catalog in
-      if let name = try await HuePairing.connect() {
-        await catalog.refreshAfterBridgeChange()
-        try await HuePairing.showConnectionConfirmation(for: name)
-      }
+      try await catalog.connectBridge()
     }
     return first ? command : AddHueBridgeItem(command: command)
+  }
+
+  private func connectBridge() async throws {
+    if let name = try await HuePairing.connect() {
+      await refreshAfterBridgeChange()
+      try await HuePairing.showConnectionConfirmation(for: name)
+    }
+  }
+
+  /// Runs the Add Hue Bridge flow from the Hue Bridges window.
+  private func connectBridgeFromWindow() async throws {
+    guard !connecting else { throw HueError.configuration("A Hue bridge dialog is already open.") }
+    connecting = true
+    defer { connecting = false }
+    try await connectBridge()
   }
 
   func verificationCommand() -> CommandItem {
@@ -138,9 +150,10 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       detail: "Philips Hue", tintColor: .systemOrange,
       headlessEligibility: .requiresInterface, executionPolicy: .dismiss
     ) { [weak self] in
-      HueBridgeWindow.show { [weak self] in
-        Task { await self?.scan() }
-      }
+      HueBridgeWindow.show(
+        onChange: { [weak self] in Task { await self?.scan() } },
+        onAdd: { [weak self] in try await self?.connectBridgeFromWindow() }
+      )
       return .success
     }
   }
