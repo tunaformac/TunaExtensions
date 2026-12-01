@@ -126,7 +126,12 @@ public final class HueBridgeCommandsCatalog: Catalog {
 
   public func scan() async {
     HueConnections.migrateLegacyBridges()
+    reportBridgeCommandsChanged()
+  }
+
+  private func reportBridgeCommandsChanged() {
     reportScanFinished()
+    HueBridgesBrowseCatalog.active?.reportScanFinished()
   }
 
   public var objects: [CatalogItem] {
@@ -141,6 +146,9 @@ public final class HueBridgeCommandsCatalog: Catalog {
   func bridgeCommand(first: Bool = false) -> CatalogItem {
     let title = first ? "Connect First Hue Bridge" : "Add Hue Bridge"
     let command = connectionCommand(id: "connect-bridge", title: title, symbol: "link") { catalog in
+      if first, HueConnections.inventory().count > 0 {
+        throw HueError.configuration("A bridge is already configured. Open Hue Bridges to add another.")
+      }
       try await catalog.connectBridge()
     }
     return first ? command : AddHueBridgeItem(command: command)
@@ -219,7 +227,7 @@ public final class HueBridgeCommandsCatalog: Catalog {
   private func refreshAfterBridgeChange() async {
     // A saved connection change still needs a scan if the user cancels the task.
     await Task {
-      reportScanFinished()
+      reportBridgeCommandsChanged()
       await HueCatalog.active?.scan()
     }.value
   }
@@ -265,18 +273,29 @@ public final class HueBridgeCommandsCatalog: Catalog {
 
 @MainActor
 public final class HueBridgesBrowseCatalog: Catalog {
+  fileprivate static weak var active: HueBridgesBrowseCatalog?
   public let identifier: String
   public let name: String
-  public let objects: [CatalogItem]
+  private let browseItem: BrowseCatalogItem
+
+  public var objects: [CatalogItem] {
+    // This first-run entry opens interactive setup. The bridge only creates a key
+    // after the user chooses a bridge and presses its physical link button.
+    if let commands = HueBridgeCommandsCatalog.active, HueConnections.inventory().count == 0 {
+      return [commands.bridgeCommand(first: true), browseItem]
+    }
+    return [browseItem]
+  }
 
   public required init(definition: CatalogDefinition) {
     identifier = definition.identifier
     name = definition.name
-    objects = [BrowseCatalogItem(
+    browseItem = BrowseCatalogItem(
       title: definition.name, id: definition.identifier,
       detail: "Connect, verify, or manage Philips Hue bridges",
       catalogIcon: .init(symbolName: "lightbulb", color: .orange)
-    ) { HueBridgeCommandsCatalog.active?.objects ?? [] }]
+    ) { HueBridgeCommandsCatalog.active?.objects ?? [] }
+    Self.active = self
   }
 
   public func scan() async { reportScanFinished() }
