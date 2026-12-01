@@ -340,10 +340,7 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   func numberOfRows(in tableView: NSTableView) -> Int { bridges.count }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    let bridge = bridges[row]
-    let label = NSTextField(labelWithString: "\(name(for: row)) · \(bridge.internalipaddress)")
-    label.lineBreakMode = .byTruncatingMiddle
-    return label
+    hueBridgeListCell("\(name(for: row)) · \(bridges[row].internalipaddress)")
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
@@ -510,6 +507,23 @@ private final class HueAlertPresentation: NSObject, NSWindowDelegate {
     alert.window.orderOut(nil)
     pending.resume(returning: result)
   }
+}
+
+/// A bridge list row whose label is vertically centered in the table row.
+@MainActor
+func hueBridgeListCell(_ text: String) -> NSView {
+  let cell = NSTableCellView()
+  let label = NSTextField(labelWithString: text)
+  label.lineBreakMode = .byTruncatingMiddle
+  label.translatesAutoresizingMaskIntoConstraints = false
+  cell.addSubview(label)
+  cell.textField = label
+  NSLayoutConstraint.activate([
+    label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+    label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+    label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+  ])
+  return cell
 }
 
 @MainActor

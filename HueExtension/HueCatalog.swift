@@ -437,9 +437,7 @@ private final class HueBridgeManager: NSObject, NSTableViewDataSource, NSTableVi
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    let label = NSTextField(labelWithString: "\(rows[row].trimmedDisplayName) · \(rows[row].trimmedBaseURLString)")
-    label.lineBreakMode = .byTruncatingMiddle
-    return label
+    hueBridgeListCell("\(rows[row].trimmedDisplayName) · \(rows[row].trimmedBaseURLString)")
   }
 
   func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { work == nil }
