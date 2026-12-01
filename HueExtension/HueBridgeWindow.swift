@@ -85,12 +85,15 @@ final class HueBridgeManagerModel {
     didSet {
       guard address != oldValue else { return }
       tested = nil
+      cancelAddressTest()
       if !busy { status = nil }
     }
   }
   private(set) var status: Status?
   /// Results of checking each saved connection, separate from the action `status`.
   private(set) var healthByRow: [ExtensionConnectionRecord.ID: Status] = [:]
+  /// Result of testing the edited, unsaved address; it never touches `healthByRow`.
+  private(set) var addressCheck: Status?
   private(set) var busy = false
   var confirmingRemoval = false
 
@@ -98,10 +101,18 @@ final class HueBridgeManagerModel {
   @ObservationIgnored var onAdd: @MainActor () async throws -> Void = {}
   @ObservationIgnored private var tested: HueConnections.TestedAddress?
   @ObservationIgnored private var work: Task<Void, Never>?
-  @ObservationIgnored private var healthChecks: [Task<Void, Never>] = []
+  @ObservationIgnored private var healthChecks: [ExtensionConnectionRecord.ID: Task<Void, Never>] = [:]
+  @ObservationIgnored private var addressTest: Task<Void, Never>?
 
   var selected: ExtensionConnectionRecord? { rows.first { $0.id == selection } }
   var health: Status? { selection.flatMap { healthByRow[$0] } }
+
+  /// The selected bridge's connection result: an edited-address test, else the saved check.
+  var connectionStatus: Status {
+    addressCheck ?? health ?? Status(kind: .progress, text: "Checking…")
+  }
+
+  var isTestingConnection: Bool { connectionStatus.kind == .progress }
 
   var hasEdits: Bool {
     guard let row = selected else { return false }
@@ -147,13 +158,29 @@ final class HueBridgeManagerModel {
     }
   }
 
+  /// Re-checks the saved connection, or tests the edited address without saving it.
   func testConnection() {
     guard let row = selected else { return }
+    guard !HueConnections.hasSameAddress(address, as: row) else { return checkSaved(row) }
     let input = address
+    cancelAddressTest()
     tested = nil
-    run(Status(kind: .progress, text: "Testing the entered address…")) { [self] in
-      tested = try await HueConnections.testAddress(input, for: row)
-      return Status(kind: .success, text: "Connection verified at this address.")
+    addressCheck = Status(kind: .progress, text: "Testing…")
+    addressTest = Task { [weak self] in
+      let verified: HueConnections.TestedAddress?
+      let result: Status
+      do {
+        verified = try await HueConnections.testAddress(input, for: row)
+        let host = (try? HueConnections.address(from: input)) ?? input
+        result = Status(kind: .success, text: "Reachable at \(host) · not saved yet")
+      } catch {
+        verified = nil
+        result = Status(kind: .failure, text: Self.unreachableText(for: error))
+      }
+      guard !Task.isCancelled, let self, selection == row.id, address == input else { return }
+      tested = verified
+      addressCheck = result
+      addressTest = nil
     }
   }
 
@@ -170,38 +197,52 @@ final class HueBridgeManagerModel {
   func cancel() {
     work?.cancel()
     cancelHealthChecks()
+    cancelAddressTest()
   }
 
   private func load() {
     name = selected?.trimmedDisplayName ?? ""
     address = selected.map(HueConnections.host(of:)) ?? ""
     tested = nil
+    cancelAddressTest()
     status = nil
   }
 
   /// Checks every saved connection concurrently without locking the window; edits do not affect it.
   private func checkHealth() {
     cancelHealthChecks()
-    healthByRow = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, Status(kind: .progress, text: "Checking…")) })
-    healthChecks = rows.map { row in
-      Task { [weak self] in
-        let result: Status
-        do {
-          let snapshot = try await HueConnections.checkSaved(row)
-          result = Status(kind: .success, text: Self.reachableText(for: snapshot.groups))
-        } catch {
-          result = Status(kind: .failure, text: Self.unreachableText(for: error))
-        }
-        // A cancelled URLSession request throws URLError.cancelled, not CancellationError.
-        guard !Task.isCancelled, let self, rows.contains(row) else { return }
-        healthByRow[row.id] = result
+    healthByRow = [:]
+    rows.forEach(checkSaved)
+  }
+
+  /// Checks one saved connection, replacing any check of that row still running.
+  private func checkSaved(_ row: ExtensionConnectionRecord) {
+    healthChecks[row.id]?.cancel()
+    healthByRow[row.id] = Status(kind: .progress, text: "Checking…")
+    healthChecks[row.id] = Task { [weak self] in
+      let result: Status
+      do {
+        let snapshot = try await HueConnections.checkSaved(row)
+        result = Status(kind: .success, text: Self.reachableText(for: snapshot.groups))
+      } catch {
+        result = Status(kind: .failure, text: Self.unreachableText(for: error))
       }
+      // A cancelled URLSession request throws URLError.cancelled, not CancellationError.
+      guard !Task.isCancelled, let self, rows.contains(row) else { return }
+      healthByRow[row.id] = result
+      healthChecks[row.id] = nil
     }
   }
 
   private func cancelHealthChecks() {
-    healthChecks.forEach { $0.cancel() }
-    healthChecks = []
+    healthChecks.values.forEach { $0.cancel() }
+    healthChecks = [:]
+  }
+
+  private func cancelAddressTest() {
+    addressTest?.cancel()
+    addressTest = nil
+    addressCheck = nil
   }
 
   nonisolated static func reachableText(for groups: [HueGroup]) -> String {
@@ -316,10 +357,7 @@ struct HueBridgeManagerView: View {
       Form {
         Section {
           field("Name", text: $model.name)
-          VStack(alignment: .trailing) {
-            field("Address", text: $model.address)
-            Button("Test Connection", action: model.testConnection)
-          }
+          field("Address", text: $model.address)
           LabeledContent("Bridge ID") {
             Text(row.fieldValue(for: HueConnections.bridgeIDField))
               .font(.body.monospaced())
@@ -330,9 +368,12 @@ struct HueBridgeManagerView: View {
           if let status = model.status { StatusLine(status: status) }
         }
 
-        if let health = model.health {
-          Section("Status") {
-            StatusLine(status: health)
+        Section("Status") {
+          HStack {
+            StatusLine(status: model.connectionStatus)
+            Spacer()
+            Button("Test Connection", action: model.testConnection)
+              .disabled(model.isTestingConnection)
           }
         }
       }
