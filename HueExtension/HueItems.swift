@@ -7,42 +7,30 @@ extension TypeID {
   static let hueGroupOn = TypeID(hueGroup.rawValue + "-on")
 }
 
-final class ConnectHueBridgeItem: CatalogEntity, Runnable, CommandResultHistoryProviding, @unchecked Sendable {
+final class AddHueBridgeItem: CatalogEntity, Runnable, CommandResultHistoryProviding, @unchecked Sendable {
   private let command: CommandItem
-  private let first: Bool
-  private let hueIcon: NSImage?
 
-  init(command: CommandItem, first: Bool) {
+  init(command: CommandItem) {
     self.command = command
-    self.first = first
-    hueIcon = first ? Bundle(for: HueExtension.self).image(forResource: "HueAlertIcon") : nil
     super.init(id: command.id, title: command.title, path: nil)
     type = command.type
     typeID = command.typeID
   }
 
   override var detail: String? { command.detail }
-  override var searchKeys: [String] {
-    first ? command.searchKeys : super.searchKeys + ["Connect Hue Bridge"]
-  }
+  override var searchKeys: [String] { command.searchKeys + ["Connect Hue Bridge"] }
   var headlessEligibility: CommandHeadlessEligibility { command.headlessEligibility }
   var executionPolicy: CommandExecutionPolicy { command.executionPolicy }
   var resultHistoryIdentifier: String? { command.resultHistoryIdentifier }
 
   func run() async -> ActionResult { await command.run() }
 
-  override func image(size: Int) -> NSImage? {
-    hueIcon ?? super.image(size: size)
-  }
-
   override func preview(maxDimension: CGFloat) -> CatalogItemPreview {
-    if let hueIcon { return CatalogItemPreview(image: hueIcon) }
-    return command.preview(maxDimension: maxDimension)
+    command.preview(maxDimension: maxDimension)
   }
 
   override func placeholderPreview(maxDimension: CGFloat) -> CatalogItemPreview {
-    if let hueIcon { return CatalogItemPreview(image: hueIcon) }
-    return command.placeholderPreview(maxDimension: maxDimension)
+    command.placeholderPreview(maxDimension: maxDimension)
   }
 }
 

@@ -6,6 +6,18 @@ import XCTest
 
 final class HuePairingTests: XCTestCase {
   @MainActor
+  func testOnlyAddBridgeCommandOffersConnectHueBridgeSearchKey() {
+    let catalog = HueCatalog(definition: .init(
+      identifier: "hue.groups", name: "Hue Groups", enabledByDefault: true, settings: []
+    ))
+    let alias = "Connect Hue Bridge"
+
+    XCTAssertTrue(catalog.bridgeCommand(manage: false).searchKeys.contains(alias))
+    XCTAssertFalse(catalog.bridgeCommand(manage: false, first: true).searchKeys.contains(alias))
+    XCTAssertFalse(catalog.bridgeCommand(manage: true).searchKeys.contains(alias))
+  }
+
+  @MainActor
   func testBridgeCommandsReturnBackgroundWorkBeforeInteraction() async throws {
     let catalog = HueCatalog(definition: .init(
       identifier: "hue.groups", name: "Hue Groups", enabledByDefault: true, settings: []

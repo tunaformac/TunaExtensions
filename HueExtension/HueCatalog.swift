@@ -128,7 +128,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
         return await self.runBridgeCommand(manage: manage)
       })
     }
-    return manage ? command : ConnectHueBridgeItem(command: command, first: first)
+    return manage || first ? command : AddHueBridgeItem(command: command)
   }
 
   private func runBridgeCommand(manage: Bool) async -> CommandTaskCompletion {
