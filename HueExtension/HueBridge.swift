@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 enum HueGroupKind: String, Sendable {
   case room, zone
@@ -54,12 +55,80 @@ struct HueBridge: Sendable {
     caPEM: String? = nil, port: Int? = nil,
     load: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil
   ) throws {
-    guard id.utf8.count == 16, id.utf8.allSatisfy({
-      (48...57).contains($0) || (97...102).contains($0)
-    }) else {
+    guard Self.isCanonicalID(id) else {
       throw HueError.configuration("Enter the 16-digit hexadecimal Hue bridge ID.")
     }
 
+    if let key, key.isEmpty || !key.utf8.allSatisfy({ (33...126).contains($0) }) {
+      throw HueError.configuration("Enter the Hue application key.")
+    }
+
+    self.id = id
+    self.baseURL = try Self.origin(address: address, port: port)
+    self.key = key
+    let trust = try HueTrust(bridgeID: id, caPEM: caPEM ?? HueNetwork.bridgeCertificates())
+    self.load = load ?? { request in
+      let session = Self.makeSession(trust: trust)
+      defer { session.finishTasksAndInvalidate() }
+      return try await session.data(for: request)
+    }
+  }
+
+  static func identify(
+    address: String, caPEM: String? = nil, port: Int? = nil
+  ) async throws -> (id: String, name: String) {
+    struct Configuration: Decodable {
+      let bridgeid: String
+      let name: String?
+    }
+
+    var ipv4 = in_addr()
+    guard inet_pton(AF_INET, address, &ipv4) == 1, !address.utf8.contains(0) else {
+      throw HueError.configuration("Enter a valid IPv4 address for the Hue bridge.")
+    }
+
+    let url = try origin(address: address, port: port).appendingPathComponent("api/config")
+    let trust = try HueTrust(bridgeID: nil, caPEM: caPEM ?? HueNetwork.bridgeCertificates())
+    let session = makeSession(trust: trust)
+    defer { session.invalidateAndCancel() }
+    // The streaming task delivers its trust challenge to the task delegate.
+    let (bytes, response) = try await session.bytes(for: URLRequest(url: url), delegate: trust)
+    try checkStatus(response)
+
+    let limit = 64 * 1024
+    guard response.expectedContentLength <= limit else { throw HueError.response }
+    var data = Data()
+    for try await byte in bytes {
+      guard data.count < limit else { throw HueError.response }
+      data.append(byte)
+    }
+
+    let configuration = try JSONDecoder().decode(Configuration.self, from: data)
+    let id = configuration.bridgeid.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard isCanonicalID(id), trust.verifiedID == id else {
+      throw HueError.configuration("The Hue bridge ID does not match its verified certificate.")
+    }
+    let name = configuration.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return (id, name.isEmpty ? "Hue Bridge \(id.uppercased())" : name)
+  }
+
+  fileprivate static func isCanonicalID(_ id: String) -> Bool {
+    id.utf8.count == 16 && id.utf8.allSatisfy {
+      (48...57).contains($0) || (97...102).contains($0)
+    }
+  }
+
+  private static func makeSession(trust: HueTrust) -> URLSession {
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForRequest = 5
+    config.timeoutIntervalForResource = 10
+    config.tlsMinimumSupportedProtocolVersion = .TLSv12
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    return URLSession(configuration: config, delegate: trust, delegateQueue: nil)
+  }
+
+  private static func origin(address: String, port: Int?) throws -> URL {
     if let port, !(1...65535).contains(port) {
       throw HueError.configuration("The Hue bridge port is invalid.")
     }
@@ -70,26 +139,10 @@ struct HueBridge: Sendable {
     let allowedHost = CharacterSet(charactersIn:
       "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
     guard !address.isEmpty, address.unicodeScalars.allSatisfy(allowedHost.contains),
-          let baseURL = components.url else {
+          let url = components.url else {
       throw HueError.configuration("Enter the bridge IPv4 address or local hostname.")
     }
-    if let key, key.isEmpty || !key.utf8.allSatisfy({ (33...126).contains($0) }) {
-      throw HueError.configuration("Enter the Hue application key.")
-    }
-
-    self.id = id
-    self.baseURL = baseURL
-    self.key = key
-    let trust = try HueTrust(bridgeID: id, caPEM: caPEM ?? HueNetwork.bridgeCertificates())
-    self.load = load ?? { request in
-      let config = URLSessionConfiguration.ephemeral
-      config.timeoutIntervalForRequest = 5
-      config.timeoutIntervalForResource = 10
-      config.tlsMinimumSupportedProtocolVersion = .TLSv12
-      let session = URLSession(configuration: config, delegate: trust, delegateQueue: nil)
-      defer { session.finishTasksAndInvalidate() }
-      return try await session.data(for: request)
-    }
+    return url
   }
 
   func groups() async throws -> HueGroupSnapshot {
@@ -187,11 +240,14 @@ struct HueBridge: Sendable {
 
   private func send(_ request: URLRequest) async throws -> Data {
     let (data, response) = try await load(request)
+    try Self.checkStatus(response)
+    return data
+  }
+
+  private static func checkStatus(_ response: URLResponse) throws {
     guard let http = response as? HTTPURLResponse else { throw HueError.response }
     if http.statusCode == 401 || http.statusCode == 403 { throw HueError.authorization }
     guard (200..<300).contains(http.statusCode) else { throw HueError.http(http.statusCode) }
-
-    return data
   }
 }
 
@@ -299,10 +355,14 @@ private struct Power: Encodable {
 }
 
 private final class HueTrust: NSObject, URLSessionTaskDelegate, Sendable {
-  private let bridgeID: String
+  private let bridgeID: String?
   private let anchors: [SecCertificate]
 
-  init(bridgeID: String, caPEM: String) throws {
+  private let identity = OSAllocatedUnfairLock(initialState: String?.none)
+
+  var verifiedID: String? { identity.withLock { $0 } }
+
+  init(bridgeID: String?, caPEM: String) throws {
     self.bridgeID = bridgeID
     let pattern = /-----BEGIN CERTIFICATE-----([A-Za-z0-9+\/=\s]+)-----END CERTIFICATE-----/
     anchors = caPEM.matches(of: pattern).compactMap { match in
@@ -329,18 +389,38 @@ private final class HueTrust: NSObject, URLSessionTaskDelegate, Sendable {
           SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
           SecTrustEvaluateWithError(trust, nil),
           let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
-          matchesBridgeID(leaf) else {
+          let id = canonicalCommonName(leaf),
+          acceptBridgeID(id) else {
       completionHandler(.cancelAuthenticationChallenge, nil)
       return
     }
     completionHandler(.useCredential, URLCredential(trust: trust))
   }
 
-  private func matchesBridgeID(_ certificate: SecCertificate) -> Bool {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    urlSession(session, didReceive: challenge, completionHandler: completionHandler)
+  }
+
+  private func canonicalCommonName(_ certificate: SecCertificate) -> String? {
     // Hue bridge certificates can carry the bridge ID only in the subject common name.
     var commonName: CFString?
-    return SecCertificateCopyCommonName(certificate, &commonName) == errSecSuccess
-      && (commonName as String?)?.lowercased() == bridgeID
+    guard SecCertificateCopyCommonName(certificate, &commonName) == errSecSuccess,
+          let id = (commonName as String?)?.lowercased(), HueBridge.isCanonicalID(id) else {
+      return nil
+    }
+    return id
+  }
+
+  private func acceptBridgeID(_ id: String) -> Bool {
+    if let bridgeID { return bridgeID == id }
+    return identity.withLock { verifiedID in
+      if let verifiedID { return verifiedID == id }
+      verifiedID = id
+      return true
+    }
   }
 
   func urlSession(

@@ -11,6 +11,96 @@ final class HueTLSTests: XCTestCase {
   private static let applicationKey = "synthetic-hue-test-key"
   private static let lightID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x11))
 
+  func testIPBootstrapAuthenticatesConfigThenPairsWithoutSendingCredentials() async throws {
+    let server = try HueTLSServer(
+      identity: "leaf",
+      configBody: #"{"bridgeid":"001788FFFE123456","name":"Fixture Bridge"}"#
+    )
+    defer { server.stop() }
+    let port = Int(try await server.start())
+    let ca = try String(contentsOf: HueTLSFixture.url("trusted", extension: "pem"), encoding: .utf8)
+
+    let identity = try await HueBridge.identify(address: "127.0.0.1", caPEM: ca, port: port)
+    XCTAssertEqual(identity.id, Self.bridgeID)
+    XCTAssertEqual(identity.name, "Fixture Bridge")
+    let client = try HueBridge(address: "127.0.0.1", id: identity.id, caPEM: ca, port: port)
+    let key = try await client.pair()
+
+    XCTAssertEqual(key, "paired-fixture-key")
+    XCTAssertEqual(server.requestLines, ["GET /api/config HTTP/1.1", "POST /api HTTP/1.1"])
+    XCTAssertTrue(server.applicationKeys.isEmpty)
+  }
+
+  func testIPBootstrapRejectsMismatchedMissingAndMalformedConfigIDs() async throws {
+    for body in [
+      #"{"bridgeid":"001788FFFE654321","name":"Wrong Bridge"}"#,
+      #"{"name":"Missing ID"}"#,
+      #"{"bridgeid":"not-an-id"}"#,
+    ] {
+      let server = try HueTLSServer(identity: "leaf", configBody: body)
+      defer { server.stop() }
+      let port = Int(try await server.start())
+      let ca = try String(contentsOf: HueTLSFixture.url("trusted", extension: "pem"), encoding: .utf8)
+      do {
+        _ = try await HueBridge.identify(address: "127.0.0.1", caPEM: ca, port: port)
+        XCTFail("Accepted invalid bridge config: \(body)")
+      } catch is DecodingError {
+        XCTAssertEqual(body, #"{"name":"Missing ID"}"#)
+      } catch HueError.configuration {
+        XCTAssertNotEqual(body, #"{"name":"Missing ID"}"#)
+      }
+      XCTAssertEqual(server.requestLines, ["GET /api/config HTTP/1.1"])
+    }
+  }
+
+  func testIPBootstrapRejectsUntrustedTLSBeforeSendingConfigRequest() async throws {
+    let server = try HueTLSServer(
+      identity: "leaf", configBody: #"{"bridgeid":"001788FFFE123456"}"#
+    )
+    defer { server.stop() }
+    let port = Int(try await server.start())
+    let ca = try String(contentsOf: HueTLSFixture.url("other", extension: "pem"), encoding: .utf8)
+    do {
+      _ = try await HueBridge.identify(address: "127.0.0.1", caPEM: ca, port: port)
+      XCTFail("Accepted a bridge signed by a different CA.")
+    } catch let error as URLError {
+      XCTAssertTrue([.cancelled, .serverCertificateUntrusted, .secureConnectionFailed].contains(error.code))
+    }
+    XCTAssertTrue(server.requestLines.isEmpty)
+  }
+
+  func testIPBootstrapRefusesRedirect() async throws {
+    let server = try HueTLSServer(identity: "leaf", redirectsConfig: true)
+    defer { server.stop() }
+    let port = Int(try await server.start())
+    let ca = try String(contentsOf: HueTLSFixture.url("trusted", extension: "pem"), encoding: .utf8)
+    do {
+      _ = try await HueBridge.identify(address: "127.0.0.1", caPEM: ca, port: port)
+      XCTFail("Followed a redirect during IP bootstrap.")
+    } catch HueError.http(let status) {
+      XCTAssertEqual(status, 307)
+    }
+    XCTAssertEqual(server.requestLines, ["GET /api/config HTTP/1.1"])
+  }
+
+  func testPairingRefusesDifferentTrustedBridgeBeforeSendingPOST() async throws {
+    let server = try HueTLSServer(identity: "leaf")
+    defer { server.stop() }
+    let port = Int(try await server.start())
+    let ca = try String(contentsOf: HueTLSFixture.url("trusted", extension: "pem"), encoding: .utf8)
+    let client = try HueBridge(
+      address: "127.0.0.1", id: "001788fffe654321", caPEM: ca, port: port
+    )
+
+    do {
+      _ = try await client.pair()
+      XCTFail("Accepted a trusted certificate for a different bridge.")
+    } catch let error as URLError {
+      XCTAssertTrue([.cancelled, .serverCertificateUntrusted, .secureConnectionFailed].contains(error.code))
+    }
+    XCTAssertTrue(server.requestLines.isEmpty)
+  }
+
   func testTrustedCertificateForBridgeReceivesApplicationKey() async throws {
     let server = try HueTLSServer(identity: "leaf")
     defer { server.stop() }
@@ -106,13 +196,23 @@ private enum HueTLSFixture {
 private final class HueTLSServer: Sendable {
   private let listener: NWListener
   private let redirectsPowerRequest: Bool
+  private let redirectsConfig: Bool
+  private let configBody: String?
   private let queue = DispatchQueue(label: "HueTLSTests")
   private let keys = OSAllocatedUnfairLock(initialState: [String]())
 
+  private let requests = OSAllocatedUnfairLock(initialState: [String]())
+
+  var requestLines: [String] { requests.withLock { $0 } }
   var applicationKeys: [String] { keys.withLock { $0 } }
 
-  init(identity: String, redirectsPowerRequest: Bool = false) throws {
+  init(
+    identity: String, redirectsPowerRequest: Bool = false,
+    configBody: String? = nil, redirectsConfig: Bool = false
+  ) throws {
     self.redirectsPowerRequest = redirectsPowerRequest
+    self.redirectsConfig = redirectsConfig
+    self.configBody = configBody
     let tls = NWProtocolTLS.Options()
     sec_protocol_options_set_local_identity(
       tls.securityProtocolOptions, try HueTLSFixture.serverIdentity(identity)
@@ -151,7 +251,10 @@ private final class HueTLSServer: Sendable {
       let request = buffered + data
       if let endOfHeaders = request.range(of: Data("\r\n\r\n".utf8)) {
         let headers = String(decoding: request[..<endOfHeaders.lowerBound], as: UTF8.self)
-        for header in headers.components(separatedBy: "\r\n") {
+        let lines = headers.components(separatedBy: "\r\n")
+        let requestLine = lines[0]
+        requests.withLock { $0.append(requestLine) }
+        for header in lines.dropFirst() {
           let parts = header.split(separator: ":", maxSplits: 1)
           if parts.count == 2, parts[0].lowercased() == "hue-application-key" {
             let key = parts[1].trimmingCharacters(in: .whitespaces)
@@ -159,10 +262,18 @@ private final class HueTLSServer: Sendable {
           }
         }
         let response: String
-        if redirectsPowerRequest, headers.hasPrefix("PUT /clip/v2/resource/grouped_light/") {
+        if (redirectsPowerRequest && requestLine.hasPrefix("PUT /clip/v2/resource/grouped_light/"))
+          || (redirectsConfig && requestLine.hasPrefix("GET /api/config ")) {
           response = "HTTP/1.1 307 Temporary Redirect\r\nLocation: /redirected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         } else {
-          let body = #"{"errors":[],"data":[{"rid":"00000000-0000-4000-8000-000000000011","rtype":"grouped_light"}]}"#
+          let body: String
+          if requestLine.hasPrefix("GET /api/config "), let configBody {
+            body = configBody
+          } else if requestLine.hasPrefix("POST /api ") {
+            body = #"[{"success":{"username":"paired-fixture-key"}}]"#
+          } else {
+            body = #"{"errors":[],"data":[{"rid":"00000000-0000-4000-8000-000000000011","rtype":"grouped_light"}]}"#
+          }
           response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
         }
         connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
