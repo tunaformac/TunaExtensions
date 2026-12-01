@@ -46,7 +46,7 @@ SHARED_PACKAGE="$("$ROOT/scripts/extension-shared-package.sh" "$ROOT/$PROJECT")"
 if [[ -n "$SHARED_PACKAGE" ]]; then
   SOURCE_INPUTS+=("$SHARED_PACKAGE")
 fi
-RELEASE_INPUTS=("${SOURCE_INPUTS[@]}" .gitignore Makefile scripts media)
+RELEASE_INPUTS=("${SOURCE_INPUTS[@]}" .gitignore Makefile extension-schemes.txt scripts media)
 ensure_paths_committed "$ROOT" "${RELEASE_INPUTS[@]}"
 ensure_head_unchanged "$ROOT" "$RELEASE_COMMIT"
 

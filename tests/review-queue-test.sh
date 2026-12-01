@@ -12,7 +12,7 @@ import json, sys
 
 rows = {r["number"]: r for r in json.loads(sys.argv[1])}
 expected = {
-    # New folder; Makefile, workspace and README only register it. No review; run awaits approval.
+    # New folder; its scheme-list line, workspace and README only register it. No review; run awaits approval.
     21: ("admission", "needs review", "CI pending approval (run 2)", "reg"),
     # Own folder and own media. Reviewed head matches. Push runs are ignored.
     22: ("update", "waiting on contributor", "CI green", "-"),
@@ -25,10 +25,11 @@ expected = {
     # Another extension's media and a README row on an update. Contributor replied after review.
     25: ("update", "contributor replied", "CI running", "shared:media/screenshots/bar/1.png,README.md"),
     # No "Reviewed head:" line: the comment postdates the head commit. Registration on an update
-    # is still a Makefile change. Hyphenated media slug belongs to MemeGeneratorExtension.
-    26: ("update", "waiting on contributor", "CI none", "ci:Makefile"),
-    # Unposted draft for this head. A README row for a different extension is not registration.
-    27: ("admission", "draft awaiting OK", "CI none", "shared:README.md"),
+    # is still a scheme-list change. Hyphenated media slug belongs to MemeGeneratorExtension.
+    26: ("update", "waiting on contributor", "CI none", "ci:extension-schemes.txt"),
+    # Unposted draft for this head. A README row for a different extension, or dropping another
+    # extension's scheme, is not registration.
+    27: ("admission", "draft awaiting OK", "CI none", "ci:extension-schemes.txt shared:README.md"),
 }
 failed = False
 for number, want in expected.items():

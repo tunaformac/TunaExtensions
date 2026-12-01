@@ -51,9 +51,9 @@ gh pr diff N --name-only
 | **Admission** | adds a new `<Name>Extension/` folder | full review (§3–§5) |
 | **Update** | changes an admitted extension's folder and its own store media (`media/screenshots/<slug>/`, `media/icons/<slug>.*`) only, and nothing on the risk list | light review (§3, light) |
 | **Update + risk** | an update that touches anything on the risk list | light review of the rest, full review of each risky part, and every risk item escalated |
-| **Shared tooling** | scripts, CI, `Makefile`, tests, docs, several extensions | full review of the tooling change (P14); always escalated: shared changes are the maintainer's |
+| **Shared tooling** | scripts, CI, `Makefile`, `extension-schemes.txt`, tests, docs, several extensions | full review of the tooling change (P14); always escalated: shared changes are the maintainer's |
 
-At admission, registering the new extension in the `Makefile`'s `EXTENSION_SCHEMES`, the workspace
+At admission, registering the new extension with its line in `extension-schemes.txt`, the workspace
 and the README table is required by P1, not a risk (`review-queue` shows it as `reg`). The same
 edits in an update are on the risk list.
 
@@ -121,7 +121,7 @@ file:line, a test, a command's output) or a reason it doesn't apply. Compare wit
 contributor's checklist; a ticked box without evidence is worth a sentence. Where to look:
 
 - **P1** `PRODUCT_BUNDLE_IDENTIFIER` in `project.pbxproj` (`com.brnbw.tuna.plugins.<name>`),
-  folder/scheme names, workspace, `EXTENSION_SCHEMES`, README table, `metadata.author`.
+  folder/scheme names, workspace, `extension-schemes.txt`, README table, `metadata.author`.
 - **P2** no `LICENSE` or `PRIVACY.md` in the folder; a "Privacy" section in README and `STORE.md`.
 - **P3** `initialGlobalScope` on every catalog that runs something.
 - **P4** everything reachable from `scan()`: network, disk walks, thumbnails, timeouts.
@@ -233,17 +233,17 @@ the whole output.
 
 GitHub holds workflow runs from first-time fork contributors until a maintainer approves them;
 `review-queue` shows "CI pending approval (run ID)". CI checks out the PR and runs its
-`Makefile`, scripts and tests on a GitHub runner (`permissions: contents: read`, no secrets), so
+`Makefile` (which reads `extension-schemes.txt`), scripts and tests on a GitHub runner (`permissions: contents: read`, no secrets), so
 approve only after checking the diff:
 
 ```sh
-gh pr diff "$N" --name-only | grep -E '^(\.github/|scripts/|tests/|Makefile$)'
+gh pr diff "$N" --name-only | grep -E '^(\.github/|scripts/|tests/|Makefile$|extension-schemes\.txt$)'
 # Read those changes in the isolated worktree from §2 (fetching runs nothing):
-git -C "$REVIEW" diff origin/main...HEAD -- .github scripts tests Makefile
+git -C "$REVIEW" diff origin/main...HEAD -- .github scripts tests Makefile extension-schemes.txt
 git -C "$REVIEW" grep -n 'shellScript' -- '*.pbxproj'
 ```
 
-- Nothing listed, or only the `EXTENSION_SCHEMES` registration of the PR's own new scheme, and no
+- Nothing listed, or only the `extension-schemes.txt` line of the PR's own new scheme, and no
   `shellScript` build phase or SwiftPM plugin that does more than build: the run is safe to
   approve.
 - Anything else under `.github/`, `scripts/`, `tests/`, the `Makefile` or other shared tooling:
