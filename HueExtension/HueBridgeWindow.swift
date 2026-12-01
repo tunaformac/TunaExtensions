@@ -88,8 +88,8 @@ final class HueBridgeManagerModel {
     }
   }
   private(set) var status: Status?
-  /// The result of checking the saved connection, separate from the action `status`.
-  private(set) var health: Status?
+  /// Results of checking each saved connection, separate from the action `status`.
+  private(set) var healthByRow: [ExtensionConnectionRecord.ID: Status] = [:]
   private(set) var busy = false
   var confirmingRemoval = false
 
@@ -97,9 +97,10 @@ final class HueBridgeManagerModel {
   @ObservationIgnored var onAdd: @MainActor () async throws -> Void = {}
   @ObservationIgnored private var tested: HueConnections.TestedAddress?
   @ObservationIgnored private var work: Task<Void, Never>?
-  @ObservationIgnored private var healthCheck: Task<Void, Never>?
+  @ObservationIgnored private var healthChecks: [Task<Void, Never>] = []
 
   var selected: ExtensionConnectionRecord? { rows.first { $0.id == selection } }
+  var health: Status? { selection.flatMap { healthByRow[$0] } }
 
   var hasEdits: Bool {
     guard let row = selected else { return false }
@@ -110,6 +111,7 @@ final class HueBridgeManagerModel {
   func reload(selecting id: ExtensionConnectionRecord.ID? = nil) {
     let previousIndex = rows.firstIndex { $0.id == selection } ?? 0
     rows = HueConnections.managementRows()
+    checkHealth()
     let target = id ?? selection
     if let target, rows.contains(where: { $0.id == target }) {
       if selection == target { load() } else { selection = target }
@@ -118,7 +120,7 @@ final class HueBridgeManagerModel {
     }
   }
 
-  func revert() { loadFields() }
+  func revert() { load() }
 
   /// Runs the same pairing flow as Add Hue Bridge, then selects the new bridge.
   func add() {
@@ -166,42 +168,39 @@ final class HueBridgeManagerModel {
 
   func cancel() {
     work?.cancel()
-    healthCheck?.cancel()
+    cancelHealthChecks()
   }
 
-  /// Shows the selected bridge's saved values and checks its saved connection.
   private func load() {
-    loadFields()
-    checkHealth()
-  }
-
-  private func loadFields() {
     name = selected?.trimmedDisplayName ?? ""
     address = selected.map(HueConnections.host(of:)) ?? ""
     tested = nil
     status = nil
   }
 
-  /// Checks the saved connection without locking the window; edits do not affect it.
+  /// Checks every saved connection concurrently without locking the window; edits do not affect it.
   private func checkHealth() {
-    healthCheck?.cancel()
-    guard let row = selected else {
-      health = nil
-      return
-    }
-    health = Status(kind: .progress, text: "Checking…")
-    healthCheck = Task { [weak self] in
-      let result: Status
-      do {
-        let snapshot = try await HueConnections.checkSaved(row)
-        result = Status(kind: .success, text: Self.reachableText(for: snapshot.groups))
-      } catch {
-        result = Status(kind: .failure, text: Self.unreachableText(for: error))
+    cancelHealthChecks()
+    healthByRow = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, Status(kind: .progress, text: "Checking…")) })
+    healthChecks = rows.map { row in
+      Task { [weak self] in
+        let result: Status
+        do {
+          let snapshot = try await HueConnections.checkSaved(row)
+          result = Status(kind: .success, text: Self.reachableText(for: snapshot.groups))
+        } catch {
+          result = Status(kind: .failure, text: Self.unreachableText(for: error))
+        }
+        // A cancelled URLSession request throws URLError.cancelled, not CancellationError.
+        guard !Task.isCancelled, let self, rows.contains(row) else { return }
+        healthByRow[row.id] = result
       }
-      // A cancelled URLSession request throws URLError.cancelled, not CancellationError.
-      guard !Task.isCancelled, let self, selected == row else { return }
-      health = result
     }
+  }
+
+  private func cancelHealthChecks() {
+    healthChecks.forEach { $0.cancel() }
+    healthChecks = []
   }
 
   nonisolated static func reachableText(for groups: [HueGroup]) -> String {
@@ -255,14 +254,18 @@ struct HueBridgeManagerView: View {
     HStack(spacing: 0) {
       VStack(spacing: 0) {
         List(model.rows, selection: $model.selection) { row in
-          VStack(alignment: .leading, spacing: 2) {
-            Text(row.trimmedDisplayName).lineLimit(1)
-            Text(HueConnections.host(of: row))
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
+          HStack(spacing: 8) {
+            HealthDot(kind: model.healthByRow[row.id]?.kind)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(row.trimmedDisplayName).lineLimit(1)
+              Text(HueConnections.host(of: row))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
           }
           .padding(.vertical, 3)
+          .accessibilityElement(children: .combine)
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
@@ -366,6 +369,23 @@ struct HueBridgeManagerView: View {
 
   /// Shared height so the sidebar and detail bottom bars line up.
   private static let barHeight: CGFloat = 52
+}
+
+/// A saved connection's check result; the label keeps it accessible without colour.
+private struct HealthDot: View {
+  let kind: HueBridgeManagerModel.Status.Kind?
+
+  var body: some View {
+    let (color, label): (Color, String) = switch kind {
+    case .success: (.green, "Reachable")
+    case .failure: (.orange, "Not responding")
+    default: (.secondary, "Not checked")
+    }
+    Image(systemName: "circle.fill")
+      .font(.caption)
+      .foregroundStyle(color)
+      .accessibilityLabel(label)
+  }
 }
 
 private struct StatusLine: View {
