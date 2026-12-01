@@ -11,6 +11,7 @@ CloudShareExtension
 FancyTextExtension
 TunaGitHub
 GiphyExtension
+HueExtension
 MemeGeneratorExtension
 Messages2FAExtension
 MusicExtension

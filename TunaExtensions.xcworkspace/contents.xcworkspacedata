@@ -26,6 +26,9 @@
       location = "group:GiphyExtension/GiphyExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:HueExtension/HueExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:MemeGeneratorExtension/MemeGeneratorExtension.xcodeproj">
    </FileRef>
    <FileRef
