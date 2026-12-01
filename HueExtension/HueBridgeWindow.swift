@@ -321,6 +321,7 @@ struct HueBridgeManagerView: View {
           }
           LabeledContent("Bridge ID") {
             Text(row.fieldValue(for: HueConnections.bridgeIDField))
+              .font(.body.monospaced())
               .textSelection(.enabled)
               .foregroundStyle(.secondary)
           }
