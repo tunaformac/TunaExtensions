@@ -3,6 +3,8 @@ import TunaKit
 
 @objc(HueExtension)
 public final class HueExtension: Extension {
+  private static let bridgeCommandsID = "hue.bridge-commands"
+
   public override var declaration: ExtensionDeclaration? {
     ExtensionDeclaration(
       metadata: ExtensionMetadata(
@@ -16,6 +18,14 @@ public final class HueExtension: Extension {
         CatalogDeclaration(
           id: "hue.groups", type: HueCatalog.self, name: "Hue Groups",
           presentation: .source, enabledByDefault: true, initialGlobalScope: .all
+        ),
+        CatalogDeclaration(
+          id: Self.bridgeCommandsID, type: HueBridgeCommandsCatalog.self, name: "Hue Bridge Commands",
+          presentation: .source, enabledByDefault: true, initialGlobalScope: .none
+        ),
+        CatalogDeclaration(
+          id: "hue.bridges", type: HueBridgesBrowseCatalog.self, name: "Hue Bridges",
+          presentation: .browseRoot(contents: Self.bridgeCommandsID), enabledByDefault: true
         ),
       ],
       actionCatalogs: [
@@ -41,8 +51,8 @@ public final class HueExtension: Extension {
         supportsBaseURL: true,
         baseURLLabel: "Bridge Address",
         secretLabel: "Application Key",
-        description: "Add an existing application key here, then run Verify Hue Bridge in the launcher. "
-          + "To create a new key, use the launcher’s Hue bridge pairing command.",
+        description: "Search for Hue Bridges in the launcher and press Right Arrow. "
+          + "Choose a pairing command to create a key, or Verify Hue Bridge after saving an existing key here.",
         connectButtonLabel: "Add Bridge",
         fields: [HueConnections.bridgeIDField]
       ),

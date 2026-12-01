@@ -4,6 +4,7 @@ import TunaKit
 
 @MainActor
 public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
+  fileprivate static weak var active: HueCatalog?
   public let identifier: String
   public let name: String
   public private(set) var objects: [CatalogItem] = []
@@ -12,7 +13,6 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   private var scanID = UUID()
   private var status = "Waiting for first scan"
   private var bridgesWithoutReachability = 0
-  private var connecting = false
   private var connectionProblems: [String] = []
 
   public required init(definition: CatalogDefinition) {
@@ -21,7 +21,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   public func scan() async {
-    // Every Hue item and command comes from a scan, so this runs before anything reads connections.
+    Self.active = self
     HueConnections.migrateLegacyBridges()
     let currentScan = UUID()
     scanID = currentScan
@@ -53,8 +53,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     var missingReachability = 0
     connectionProblems = current.problems
     if !current.pending.isEmpty {
-      connectionProblems.append("Run Verify Hue Bridge to finish adding saved application keys.")
-      items.append(verificationCommand())
+      connectionProblems.append("Open Hue Bridges and run Verify Hue Bridge to finish adding saved application keys.")
     }
     for id in records.keys.sorted() {
       guard let target = current.targets[id], initial.targets[id] == target,
@@ -84,8 +83,6 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
         logger.error("Hue scan for \(record.name, privacy: .private) failed: \(error.localizedDescription, privacy: .private)")
       }
     }
-    items.append(bridgeCommand(first: current.count == 0))
-    if current.count > 0 { items.append(manageCommand()) }
     status = current.count == 0 ? "No Hue bridges connected"
       : "Loaded \(groupCount) Hue groups from \(loaded) of \(current.count) bridges"
     bridgesWithoutReachability = missingReachability
@@ -111,6 +108,34 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       $0.id != record.id && $0.name.localizedCaseInsensitiveCompare(record.name) == .orderedSame
     }
     return duplicate ? "\(record.name) (\(record.id.uppercased()))" : record.name
+  }
+}
+
+@MainActor
+public final class HueBridgeCommandsCatalog: Catalog {
+  fileprivate static weak var active: HueBridgeCommandsCatalog?
+  public let identifier: String
+  public let name: String
+  private var connecting = false
+
+  public required init(definition: CatalogDefinition) {
+    identifier = definition.identifier
+    name = definition.name
+    Self.active = self
+  }
+
+  public func scan() async {
+    HueConnections.migrateLegacyBridges()
+    reportScanFinished()
+  }
+
+  public var objects: [CatalogItem] {
+    // Connections can change in Tuna Settings between scans.
+    let inventory = HueConnections.inventory()
+    var items = [bridgeCommand(first: inventory.count == 0)]
+    if !inventory.pending.isEmpty { items.append(verificationCommand()) }
+    if inventory.count > 0 { items.append(manageCommand()) }
+    return items
   }
 
   func bridgeCommand(first: Bool = false) -> CatalogItem {
@@ -153,7 +178,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       headlessEligibility: .requiresInterface, executionPolicy: .dismiss
     ) { [weak self] in
       HueBridgeWindow.show(
-        onChange: { [weak self] in Task { await self?.scan() } },
+        onChange: { [weak self] in Task { await self?.refreshAfterBridgeChange() } },
         onAdd: { [weak self] in try await self?.connectBridgeFromWindow() }
       )
       return .success
@@ -161,7 +186,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   private func connectionCommand(
-    id: String, title: String, symbol: String, run: @escaping @MainActor (HueCatalog) async throws -> Void
+    id: String, title: String, symbol: String, run: @escaping @MainActor (HueBridgeCommandsCatalog) async throws -> Void
   ) -> CommandItem {
     CommandItem(
       id: id, title: title, symbol: symbol,
@@ -169,14 +194,14 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
       headlessEligibility: .requiresInterface, executionPolicy: .dismiss
     ) { [weak self] in
       .background(CommandBackgroundTask(title: title) { [weak self] in
-        guard let self else { return .failure(message: "Hue Groups is no longer available.") }
+        guard let self else { return .failure(message: "Hue Bridges is no longer available.") }
         return await self.runConnectionCommand(run)
       })
     }
   }
 
   private func runConnectionCommand(
-    _ run: @MainActor (HueCatalog) async throws -> Void
+    _ run: @MainActor (HueBridgeCommandsCatalog) async throws -> Void
   ) async -> CommandTaskCompletion {
     guard !connecting else { return .failure(message: "A Hue bridge dialog is already open.") }
     connecting = true
@@ -193,7 +218,10 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
 
   private func refreshAfterBridgeChange() async {
     // A saved connection change still needs a scan if the user cancels the task.
-    await Task { await scan() }.value
+    await Task {
+      reportScanFinished()
+      await HueCatalog.active?.scan()
+    }.value
   }
 
   private static func verifyBridge() async throws -> Bool {
@@ -233,4 +261,23 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
           rows.indices.contains(picker.indexOfSelectedItem) else { return nil }
     return rows[picker.indexOfSelectedItem]
   }
+}
+
+@MainActor
+public final class HueBridgesBrowseCatalog: Catalog {
+  public let identifier: String
+  public let name: String
+  public let objects: [CatalogItem]
+
+  public required init(definition: CatalogDefinition) {
+    identifier = definition.identifier
+    name = definition.name
+    objects = [BrowseCatalogItem(
+      title: definition.name, id: definition.identifier,
+      detail: "Connect, verify, or manage Philips Hue bridges",
+      catalogIcon: .init(symbolName: "lightbulb", color: .orange)
+    ) { HueBridgeCommandsCatalog.active?.objects ?? [] }]
+  }
+
+  public func scan() async { reportScanFinished() }
 }

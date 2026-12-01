@@ -7,8 +7,8 @@ import XCTest
 final class HuePairingTests: XCTestCase {
   @MainActor
   func testOnlyAddBridgeCommandOffersConnectHueBridgeSearchKey() {
-    let catalog = HueCatalog(definition: .init(
-      identifier: "hue.groups", name: "Hue Groups", enabledByDefault: true, settings: []
+    let catalog = HueBridgeCommandsCatalog(definition: .init(
+      identifier: "hue.bridge-commands", name: "Hue Bridge Commands", enabledByDefault: true, settings: []
     ))
     let alias = "Connect Hue Bridge"
 
@@ -19,8 +19,8 @@ final class HuePairingTests: XCTestCase {
 
   @MainActor
   func testBridgeCommandsReturnBackgroundWorkBeforeInteraction() async throws {
-    let catalog = HueCatalog(definition: .init(
-      identifier: "hue.groups", name: "Hue Groups", enabledByDefault: true, settings: []
+    let catalog = HueBridgeCommandsCatalog(definition: .init(
+      identifier: "hue.bridge-commands", name: "Hue Bridge Commands", enabledByDefault: true, settings: []
     ))
 
     let commands = [
