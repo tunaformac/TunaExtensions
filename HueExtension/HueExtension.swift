@@ -23,7 +23,7 @@ public final class HueExtension: Extension {
       ],
       typeRegistrations: [
         TypeRegistrationDefinition(typeID: .hueGroup, displayName: "Hue Groups", inheritsFrom: [.entity]),
-        TypeRegistrationDefinition(typeID: .hueGroupOn, inheritsFrom: [.hueGroup]),
+        TypeRegistrationDefinition(typeID: .hueGroupOn, displayName: "Hue Groups (when on)", inheritsFrom: [.hueGroup]),
       ],
       defaultActionRankings: [
         Self.ranking(for: .hueGroup, powerActions: ["on", "off"]),
