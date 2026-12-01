@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import TunaKit
 
 struct HueConnection: Equatable, Sendable {
@@ -91,7 +92,11 @@ enum HueConnections {
   )
 
   private static var pins: [String: Pin] {
-    guard let data = settings.defaults.data(forKey: pinsKey) else { return [:] }
+    pins(in: settings.defaults, key: pinsKey)
+  }
+
+  static func pins(in defaults: UserDefaults, key: String) -> [String: Pin] {
+    guard let data = defaults.data(forKey: key) else { return [:] }
     return (try? JSONDecoder().decode([String: Pin].self, from: data)) ?? [:]
   }
 
@@ -100,10 +105,18 @@ enum HueConnections {
   }
 
   private static func pin(_ row: ExtensionConnectionRecord, bridgeID: String, generation: UUID) throws {
-    let rows = store.records()
-    var current = pins.filter { id, pin in rows.contains { $0.id == id && $0.createdAt == pin.createdAt } }
+    try pin(row, bridgeID: bridgeID, generation: generation, among: store.records(), in: settings.defaults, key: pinsKey)
+  }
+
+  private static func pin(
+    _ row: ExtensionConnectionRecord, bridgeID: String, generation: UUID,
+    among rows: [ExtensionConnectionRecord], in defaults: UserDefaults, key: String
+  ) throws {
+    var current = pins(in: defaults, key: key).filter { id, pin in
+      rows.contains { $0.id == id && $0.createdAt == pin.createdAt }
+    }
     current[row.id] = Pin(createdAt: row.createdAt, bridgeID: bridgeID, generation: generation)
-    settings.defaults.set(try JSONEncoder().encode(current), forKey: pinsKey)
+    defaults.set(try JSONEncoder().encode(current), forKey: key)
   }
 
   static func key(for row: ExtensionConnectionRecord) -> String? {
@@ -379,6 +392,121 @@ enum HueConnections {
     default:
       return false
     }
+  }
+}
+
+// MARK: - Hue Control 0.1 bridges
+
+extension HueConnections {
+  /// A bridge as Hue Control 0.1 saved it: a JSON object keyed by Bridge ID in the
+  /// `Bridges` setting, with the application key in Keychain under `<bundle ID>.bridges`.
+  struct LegacyBridge: Codable, Equatable {
+    let id: String
+    let generation: UUID
+    let address: String
+    let name: String
+  }
+
+  /// Where 0.1 bridges are read from and migrated bridges are written to.
+  @MainActor
+  struct LegacyStorage {
+    let defaults: UserDefaults
+    let bridgesKey: String
+    let pinsKey: String
+    let readKey: @MainActor (String) -> KeychainReadResult
+    let deleteKey: @MainActor (String) -> Bool
+    let records: @MainActor () -> [ExtensionConnectionRecord]
+    let save: @MainActor (ExtensionConnectionRecord, String) throws -> Void
+    let accessToken: @MainActor (ExtensionConnectionRecord) -> String?
+
+    // Same bundle ID derivation as 0.1, so Dev builds migrate their own Dev data.
+    static let live = LegacyStorage(
+      defaults: settings.defaults,
+      bridgesKey: settings.key(for: "Bridges"),
+      pinsKey: HueConnections.pinsKey,
+      readKey: { KeychainStore.readString(service: legacyService, account: $0) },
+      deleteKey: { KeychainStore.delete(service: legacyService, account: $0) },
+      records: { store.records() },
+      save: { try store.save($0, accessToken: $1) },
+      accessToken: { store.accessToken(for: $0) }
+    )
+
+    private static let legacyService = "\(settings.catalogIdentifier).bridges"
+  }
+
+  private static let migrationLogger = Logger(subsystem: "com.brnbw.tuna.plugins.hue", category: "migration")
+
+  /// Moves bridges saved by Hue Control 0.1 into trusted Tuna connections.
+  ///
+  /// Without 0.1 data this is a single defaults read. A bridge whose Bridge ID already has a
+  /// connection keeps that connection and loses its old copy. Old data for a bridge is removed
+  /// only after its connection and pin are saved; anything that fails stays for the next scan.
+  static func migrateLegacyBridges(_ legacy: LegacyStorage = .live) {
+    guard let data = legacy.defaults.data(forKey: legacy.bridgesKey) else { return }
+    let bridges: [String: LegacyBridge]
+    do {
+      bridges = try JSONDecoder().decode([String: LegacyBridge].self, from: data)
+    } catch {
+      migrationLogger.error("Could not read Hue Control 0.1 bridges: \(error, privacy: .private)")
+      return
+    }
+
+    var remaining = bridges
+    for (storedID, bridge) in bridges.sorted(by: { $0.key < $1.key }) {
+      let id = bridge.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      if legacy.records().contains(where: { bridgeID(for: $0) == id }) {
+        // Already connected, by an earlier run or by the user: keep that connection.
+        if removeLegacyKey(storedID, from: legacy) { remaining.removeValue(forKey: storedID) }
+        continue
+      }
+      guard let key = legacy.readKey(storedID).value?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !key.isEmpty else {
+        migrationLogger.error("No readable 0.1 application key for Hue bridge \(id, privacy: .private)")
+        continue
+      }
+
+      let address = bridge.address.trimmingCharacters(in: .whitespacesAndNewlines)
+      let name = bridge.name.trimmingCharacters(in: .whitespacesAndNewlines)
+      // 0.1 only saved hosts that `address(from:)` accepts. Should one not parse, keep it as
+      // typed so the connection reports an invalid address that can be fixed in Settings.
+      var row = ExtensionConnectionRecord(
+        providerIdentifier: providerIdentifier,
+        displayName: name.isEmpty ? "Hue Bridge \(id.uppercased())" : name,
+        baseURLString: "https://\((try? self.address(from: address)) ?? address)"
+      )
+      row.fieldValues[bridgeIDField.key] = id
+      do {
+        try legacy.save(row, key)
+        let rows = legacy.records()
+        guard let saved = rows.first(where: { $0.id == row.id }), legacy.accessToken(saved) == key else {
+          throw HueError.configuration("Could not read back the migrated Hue connection.")
+        }
+        // 0.1 already trusted this key for this Bridge ID, so pin it like a fresh pairing.
+        try pin(saved, bridgeID: id, generation: bridge.generation, among: rows,
+                in: legacy.defaults, key: legacy.pinsKey)
+      } catch {
+        migrationLogger.error(
+          "Could not migrate Hue bridge \(id, privacy: .private): \(error.localizedDescription, privacy: .private)"
+        )
+        continue
+      }
+      if removeLegacyKey(storedID, from: legacy) { remaining.removeValue(forKey: storedID) }
+    }
+
+    guard remaining.count != bridges.count else { return }
+    if remaining.isEmpty {
+      legacy.defaults.removeObject(forKey: legacy.bridgesKey)
+    } else if let data = try? JSONEncoder().encode(remaining) {
+      legacy.defaults.set(data, forKey: legacy.bridgesKey)
+    }
+    migrationLogger.info("Migrated \(bridges.count - remaining.count, privacy: .public) Hue Control 0.1 bridge(s); \(remaining.count, privacy: .public) left for a later attempt")
+  }
+
+  /// Whether the 0.1 Keychain item is gone. A failure keeps the old record for a retry.
+  private static func removeLegacyKey(_ id: String, from legacy: LegacyStorage) -> Bool {
+    if legacy.deleteKey(id) || legacy.readKey(id) == .notFound { return true }
+    migrationLogger.error("Could not remove the 0.1 application key for Hue bridge \(id, privacy: .private)")
+    return false
   }
 }
 

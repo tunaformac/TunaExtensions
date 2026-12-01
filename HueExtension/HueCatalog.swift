@@ -21,6 +21,8 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   public func scan() async {
+    // Every Hue item and command comes from a scan, so this runs before anything reads connections.
+    HueConnections.migrateLegacyBridges()
     let currentScan = UUID()
     scanID = currentScan
     var items: [CatalogItem] = []
