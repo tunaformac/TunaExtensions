@@ -10,6 +10,7 @@ import TunaKit
 @MainActor
 final class HueBridgeWindow: NSObject, NSWindowDelegate {
   private static var open: HueBridgeWindow?
+  private static let defaultSize = NSSize(width: 600, height: 380)
 
   private let window: NSWindow
   private let model: HueBridgeManagerModel
@@ -35,7 +36,7 @@ final class HueBridgeWindow: NSObject, NSWindowDelegate {
   private override init() {
     model = HueBridgeManagerModel()
     window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 680, height: 380),
+      contentRect: NSRect(origin: .zero, size: Self.defaultSize),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered, defer: false
     )
@@ -44,11 +45,11 @@ final class HueBridgeWindow: NSObject, NSWindowDelegate {
     // Let the sidebar material run up under the title bar, as in system settings windows.
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
-    window.contentMinSize = NSSize(width: 600, height: 320)
+    window.contentMinSize = NSSize(width: 540, height: 340)
     // Join whichever Space the user is on when the command runs again.
     window.collectionBehavior = [.moveToActiveSpace]
     window.contentViewController = NSHostingController(rootView: HueBridgeManagerView(model: model))
-    window.setContentSize(NSSize(width: 680, height: 380))
+    window.setContentSize(Self.defaultSize)
     window.delegate = self
     window.center()
   }
