@@ -31,7 +31,7 @@ If you used the earlier standalone build, connect your bridges again after insta
 
 ## Manage bridges
 
-To add a bridge when automatic discovery fails, choose **Enter IP Address…** and provide its local address, ID, and application key. Use **Manage Hue Bridges** to disconnect a bridge. To refresh the reachability of a room or zone shown as offline, select it and choose **Check Connection**.
+To add a bridge when automatic discovery fails, choose **Connect manually…** and provide its local address, ID, and application key. Use **Manage Hue Bridges** to disconnect a bridge. To refresh the reachability of a room or zone shown as offline, select it and choose **Check Connection**.
 
 ## Privacy
 

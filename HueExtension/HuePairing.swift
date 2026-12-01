@@ -80,7 +80,7 @@ enum HuePairing {
       alert.informativeText = error.localizedDescription
       alert.addButton(withTitle: "Refresh")
       alert.addButton(withTitle: "Cancel")
-      alert.addButton(withTitle: "Enter IP Address…")
+      alert.addButton(withTitle: "Connect manually…")
       switch try await presentHueAlert(alert) {
       case .alertFirstButtonReturn: return .refresh
       case .alertThirdButtonReturn: return .switchMode
@@ -150,7 +150,7 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   private let message = NSTextField(wrappingLabelWithString: "Looking for Hue bridges…")
   private lazy var primary = alert.addButton(withTitle: "Continue")
   private lazy var manualButton = NSButton(
-    title: "Enter IP Address…", target: self, action: #selector(manualPressed)
+    title: "Connect manually…", target: self, action: #selector(manualPressed)
   )
   private var bridges: [DiscoveredHueBridge] = []
   private var names: [Int: String] = [:]
