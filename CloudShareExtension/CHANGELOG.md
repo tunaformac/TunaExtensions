@@ -1,5 +1,10 @@
 # Cloud Share Extension Changelog
 
+## 0.2
+
+- Cloud Share now asks for Tuna 0.113 or later, the first Tuna with the TunaKit it needs. 0.1 could
+  be installed on Tuna 0.112, where it didn't work.
+
 ## 0.1
 
 - First release: Cloud Share files and images to Amazon S3 or S3-compatible storage and copy the
