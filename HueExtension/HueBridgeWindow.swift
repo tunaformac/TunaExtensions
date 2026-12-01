@@ -215,11 +215,9 @@ struct HueBridgeManagerView: View {
         Divider()
         HStack {
           Button(action: model.add) {
-            Image(systemName: "plus").frame(width: 22, height: 22)
+            Label("Add Bridge…", systemImage: "plus")
           }
-          .buttonStyle(.borderless)
-          .help("Add Hue Bridge")
-          .accessibilityLabel("Add Hue Bridge")
+          .help("Find and pair a new Hue bridge")
           Spacer()
         }
         .padding(.horizontal, 10)
@@ -237,7 +235,7 @@ struct HueBridgeManagerView: View {
         } else {
           ContentUnavailableView(
             "No Hue Bridges", systemImage: "lightbulb.slash",
-            description: Text("Click + to add a Hue bridge.")
+            description: Text("Click Add Bridge… to connect one.")
           )
         }
       }
