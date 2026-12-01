@@ -27,7 +27,7 @@ enum HuePairing {
     prompt.showDiscovery()
     do {
       let name = try await runPairing(prompt) {
-        let connected = Set(try HueConnections.records().keys)
+        let connected = HueConnections.savedBridgeIDs()
         let bridges = try await DiscoveredHueBridge.discover().filter {
           !connected.contains($0.id.lowercased())
         }

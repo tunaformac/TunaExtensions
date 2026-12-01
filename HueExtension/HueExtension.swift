@@ -32,6 +32,23 @@ public final class HueExtension: Extension {
     )
   }
 
+  public override var connectionDefinitions: [ExtensionConnectionDefinition] {
+    [
+      ExtensionConnectionDefinition(
+        providerIdentifier: HueConnections.providerIdentifier,
+        providerName: "Philips Hue Bridge",
+        kind: .secret,
+        supportsBaseURL: true,
+        baseURLLabel: "Bridge Address",
+        secretLabel: "Application Key",
+        description: "Add an existing application key here, then run Verify Hue Bridge in the launcher. "
+          + "To create a new key, use the launcher’s Hue bridge pairing command.",
+        connectButtonLabel: "Add Bridge",
+        fields: [HueConnections.bridgeIDField]
+      ),
+    ]
+  }
+
   private static func ranking(for type: TypeID, powerActions: [String]) -> DefaultActionRankingDefinition {
     DefaultActionRankingDefinition(
       typeID: type,

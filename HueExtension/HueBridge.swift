@@ -34,7 +34,7 @@ enum HueError: LocalizedError {
   var errorDescription: String? {
     switch self {
     case .configuration(let message): return message
-    case .authorization: return "Hue rejected the application key. Use Manage Hue Bridges to check the connection."
+    case .authorization: return "Hue rejected the application key. Check the application key in Tuna’s Sources settings."
     case .http(let status): return "The Hue bridge returned HTTP \(status)."
     case .response: return "The Hue bridge returned an unexpected response."
     case .rejected: return "The Hue bridge reported an error for this request."
@@ -112,7 +112,7 @@ struct HueBridge: Sendable {
     return (id, name.isEmpty ? "Hue Bridge \(id.uppercased())" : name)
   }
 
-  fileprivate static func isCanonicalID(_ id: String) -> Bool {
+  static func isCanonicalID(_ id: String) -> Bool {
     id.utf8.count == 16 && id.utf8.allSatisfy {
       (48...57).contains($0) || (97...102).contains($0)
     }
@@ -128,7 +128,7 @@ struct HueBridge: Sendable {
     return URLSession(configuration: config, delegate: trust, delegateQueue: nil)
   }
 
-  private static func origin(address: String, port: Int?) throws -> URL {
+  static func origin(address: String, port: Int?) throws -> URL {
     if let port, !(1...65535).contains(port) {
       throw HueError.configuration("The Hue bridge port is invalid.")
     }

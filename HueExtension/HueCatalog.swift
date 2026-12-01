@@ -13,6 +13,7 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   private var status = "Waiting for first scan"
   private var bridgesWithoutReachability = 0
   private var connecting = false
+  private var connectionProblems: [String] = []
 
   public required init(definition: CatalogDefinition) {
     identifier = definition.identifier
@@ -23,82 +24,78 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     let currentScan = UUID()
     scanID = currentScan
     var items: [CatalogItem] = []
-    do {
-      let records = try HueConnections.records()
-      let groupsByBridge = await withTaskGroup(
-        of: (String, Result<HueGroupSnapshot, Error>).self
-      ) { tasks in
-        for id in records.keys {
-          tasks.addTask {
-            do {
-              let (snapshot, name) = try await HueConnections.use(id) { bridge in
-                async let name = try? bridge.name()
-                let snapshot = try await bridge.groups()
-                return (snapshot, await name)
-              }
-              if let name, let generation = records[id]?.generation {
-                try? await HueConnections.updateName(name, for: id, generation: generation)
-              }
-              return (id, .success(snapshot))
-            } catch {
-              return (id, .failure(error))
-            }
+    let initial = HueConnections.inventory()
+    let keys = initial.targets.compactMapValues { HueConnections.key(for: $0.row) }
+    let groupsByBridge = await withTaskGroup(
+      of: (String, Result<HueGroupSnapshot, Error>).self
+    ) { tasks in
+      for id in initial.targets.keys {
+        tasks.addTask {
+          do {
+            let snapshot = try await HueConnections.use(id) { try await $0.groups() }
+            return (id, .success(snapshot))
+          } catch {
+            return (id, .failure(error))
           }
         }
-        var results: [String: Result<HueGroupSnapshot, Error>] = [:]
-        for await (id, result) in tasks { results[id] = result }
-        return results
       }
-      guard scanID == currentScan, !Task.isCancelled else { return }
-      let current = try HueConnections.records()
-      if !current.isEmpty {
-        items.append(bridgeCommand(manage: true))
-      }
-      var groupCount = 0
-      var failed = 0
-      var missingReachability = 0
-      for id in current.keys.sorted() {
-        guard let record = current[id], records[id]?.generation == record.generation,
-              let result = groupsByBridge[id] else { continue }
-        switch result {
-        case .success(let snapshot):
-          groupCount += snapshot.groups.count
-          if !snapshot.hasReachabilityData { missingReachability += 1 }
-          let bridgeLabel = Self.label(for: record, among: current)
-          items += snapshot.groups.map { group in
-            HueGroupItem(group: group, bridge: record, bridgeLabel: bridgeLabel) { [weak self] item in
-              guard let self else { return }
-              let group = item.group
-              let current = objects.compactMap { $0 as? HueGroupItem }.first {
-                $0.bridgeID == record.id && $0.group.id == group.id && $0.group.kind == group.kind
-              }
-              guard let current else { return }
-              if current !== item { current.updateGroup(group) }
-              reportScanFinished()
-            }
-          }
-        case .failure(let error):
-          failed += 1
-          logger.error("Hue scan for \(record.name, privacy: .private) failed: \(error.localizedDescription, privacy: .private)")
-        }
-      }
-      items.append(bridgeCommand(manage: false, first: current.isEmpty))
-      status = current.isEmpty ? "No Hue bridges connected"
-        : "Loaded \(groupCount) Hue groups from \(current.count - failed) of \(current.count) bridges"
-      bridgesWithoutReachability = missingReachability
-    } catch {
-      guard scanID == currentScan, !Task.isCancelled else { return }
-      status = error.localizedDescription
-      bridgesWithoutReachability = 0
-      logger.error("Hue catalog scan failed: \(self.status, privacy: .private)")
+      var results: [String: Result<HueGroupSnapshot, Error>] = [:]
+      for await (id, result) in tasks { results[id] = result }
+      return results
     }
+    guard scanID == currentScan, !Task.isCancelled else { return }
+    let current = HueConnections.inventory()
+    let records = current.targets.mapValues(\.connection)
+    var groupCount = 0
+    var loaded = 0
+    var missingReachability = 0
+    connectionProblems = current.problems
+    if !current.pending.isEmpty {
+      connectionProblems.append("Run Verify Hue Bridge to finish adding saved application keys.")
+      items.append(verificationCommand())
+    }
+    for id in records.keys.sorted() {
+      guard let target = current.targets[id], initial.targets[id] == target,
+            HueConnections.key(for: target.row) == keys[id],
+            let result = groupsByBridge[id] else { continue }
+      let record = target.connection
+      switch result {
+      case .success(let snapshot):
+        loaded += 1
+        groupCount += snapshot.groups.count
+        if !snapshot.hasReachabilityData { missingReachability += 1 }
+        let bridgeLabel = Self.label(for: record, among: records)
+        items += snapshot.groups.map { group in
+          HueGroupItem(group: group, bridge: record, bridgeLabel: bridgeLabel) { [weak self] item in
+            guard let self else { return }
+            let group = item.group
+            let current = objects.compactMap { $0 as? HueGroupItem }.first {
+              $0.bridgeID == record.id && $0.group.id == group.id && $0.group.kind == group.kind
+            }
+            guard let current else { return }
+            if current !== item { current.updateGroup(group) }
+            reportScanFinished()
+          }
+        }
+      case .failure(let error):
+        connectionProblems.append("\(record.name): \(error.localizedDescription)")
+        logger.error("Hue scan for \(record.name, privacy: .private) failed: \(error.localizedDescription, privacy: .private)")
+      }
+    }
+    items.append(bridgeCommand(first: current.count == 0))
+    if current.count > 0 { items.append(manageCommand()) }
+    status = current.count == 0 ? "No Hue bridges connected"
+      : "Loaded \(groupCount) Hue groups from \(loaded) of \(current.count) bridges"
+    bridgesWithoutReachability = missingReachability
     objects = items
     reportScanFinished()
   }
 
   public func diagnosticsSnapshot() -> CatalogDiagnosticsSnapshot {
     var snapshot = CatalogDiagnosticsSnapshot(metrics: ["Hue": .text(status)])
-    if bridgesWithoutReachability > 0 {
+    if !connectionProblems.isEmpty {
+      snapshot.setAvailabilityStatus(.degraded(connectionProblems.joined(separator: "\n")))
+    } else if bridgesWithoutReachability > 0 {
       let bridgeLabel = bridgesWithoutReachability == 1 ? "bridge" : "bridges"
       snapshot.setAvailabilityStatus(
         .degraded("Light reachability could not be loaded for \(bridgesWithoutReachability) Hue \(bridgeLabel).")
@@ -114,35 +111,53 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     return duplicate ? "\(record.name) (\(record.id.uppercased()))" : record.name
   }
 
-  func bridgeCommand(manage: Bool, first: Bool = false) -> CatalogItem {
-    let title = manage ? "Manage Hue Bridges" : (first ? "Connect First Hue Bridge" : "Add Hue Bridge")
-    let command = CommandItem(
-      id: manage ? "manage-bridges" : "connect-bridge",
-      title: title,
-      symbol: manage ? "gearshape" : "link",
+  func bridgeCommand(first: Bool = false) -> CatalogItem {
+    let title = first ? "Connect First Hue Bridge" : "Add Hue Bridge"
+    let command = connectionCommand(id: "connect-bridge", title: title, symbol: "link") { catalog in
+      if let name = try await HuePairing.connect() {
+        await catalog.refreshAfterBridgeChange()
+        try await HuePairing.showConnectionConfirmation(for: name)
+      }
+    }
+    return first ? command : AddHueBridgeItem(command: command)
+  }
+
+  func verificationCommand() -> CommandItem {
+    connectionCommand(id: "verify-bridge", title: "Verify Hue Bridge", symbol: "checkmark.shield") { catalog in
+      if try await Self.verifyBridge() { await catalog.refreshAfterBridgeChange() }
+    }
+  }
+
+  func manageCommand() -> CommandItem {
+    connectionCommand(id: "manage-bridges", title: "Manage Hue Bridges", symbol: "gearshape") { catalog in
+      try await catalog.manageBridges()
+    }
+  }
+
+  private func connectionCommand(
+    id: String, title: String, symbol: String, run: @escaping @MainActor (HueCatalog) async throws -> Void
+  ) -> CommandItem {
+    CommandItem(
+      id: id, title: title, symbol: symbol,
       detail: "Philips Hue", tintColor: .systemOrange,
       headlessEligibility: .requiresInterface, executionPolicy: .dismiss
     ) { [weak self] in
       .background(CommandBackgroundTask(title: title) { [weak self] in
         guard let self else { return .failure(message: "Hue Groups is no longer available.") }
-        return await self.runBridgeCommand(manage: manage)
+        return await self.runConnectionCommand(run)
       })
     }
-    return manage || first ? command : AddHueBridgeItem(command: command)
   }
 
-  private func runBridgeCommand(manage: Bool) async -> CommandTaskCompletion {
+  private func runConnectionCommand(
+    _ run: @MainActor (HueCatalog) async throws -> Void
+  ) async -> CommandTaskCompletion {
     guard !connecting else { return .failure(message: "A Hue bridge dialog is already open.") }
     connecting = true
     defer { connecting = false }
     do {
       try Task.checkCancellation()
-      if manage {
-        if try await Self.manageBridges() { await refreshAfterBridgeChange() }
-      } else if let name = try await HuePairing.connect() {
-        await refreshAfterBridgeChange()
-        try await HuePairing.showConnectionConfirmation(for: name)
-      }
+      try await run(self)
       try Task.checkCancellation()
       return .successWithoutResult()
     } catch {
@@ -155,42 +170,172 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     await Task { await scan() }.value
   }
 
-  private static func manageBridges() async throws -> Bool {
-    let records = try HueConnections.records()
-    let sorted = records.values.sorted {
-      let order = $0.name.localizedStandardCompare($1.name)
-      return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+  private func manageBridges() async throws {
+    while let row = try await Self.chooseBridge(
+      from: HueConnections.managementRows(), title: "Manage Hue Bridges",
+      accessibilityLabel: "Saved Hue bridges", skipSingle: false
+    ) {
+      if try await HueBridgeEditor(row: row).edit() {
+        await refreshAfterBridgeChange()
+      }
+    }
+  }
+
+  private static func verifyBridge() async throws -> Bool {
+    let rows = HueConnections.inventory().pending
+    guard let row = try await chooseBridge(
+      from: rows, title: "Choose a Hue bridge to verify", accessibilityLabel: "Hue connections awaiting verification"
+    ) else { return false }
+
+    let name = try await HueConnections.verificationCandidate(row)
+    let id = row.fieldValue(for: HueConnections.bridgeIDField)
+    let confirm = makeHueAlert()
+    confirm.messageText = name.isEmpty ? "Verify Hue bridge?" : "Verify “\(name)”?"
+    confirm.informativeText = "Bridge ID: \(id)\nAddress: \(row.trimmedBaseURLString)\n\n"
+      + "Continue to verify the saved application key with this bridge."
+    confirm.addButton(withTitle: "Verify")
+    confirm.addButton(withTitle: "Cancel")
+    guard try await presentHueAlert(confirm) == .alertFirstButtonReturn else { return false }
+    try await HueConnections.verify(row)
+    return true
+  }
+
+  private static func chooseBridge(
+    from rows: [ExtensionConnectionRecord], title: String, accessibilityLabel: String, skipSingle: Bool = true
+  ) async throws -> ExtensionConnectionRecord? {
+    guard !rows.isEmpty else { return nil }
+    if skipSingle && rows.count == 1 { return rows.first }
+    let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
+    picker.setAccessibilityLabel(accessibilityLabel)
+    for (index, row) in rows.enumerated() {
+      picker.addItem(withTitle: "\(index + 1). \(row.trimmedDisplayName) · \(row.trimmedBaseURLString)")
     }
     let alert = makeHueAlert()
-    alert.messageText = "Manage Hue Bridges"
-    guard !sorted.isEmpty else {
-      alert.informativeText = "No Hue bridges are connected. Use Connect First Hue Bridge to connect one."
-      alert.addButton(withTitle: "Done")
-      _ = try await presentHueAlert(alert)
-      return false
-    }
-
-    alert.informativeText = "Choose a connected bridge to disconnect."
-    alert.addButton(withTitle: "Done")
-    alert.addButton(withTitle: "Disconnect…")
-    let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 26))
-    picker.setAccessibilityLabel("Connected Hue bridges")
-    picker.addItems(withTitles: sorted.map {
-      "\(label(for: $0, among: records)) · \($0.address)"
-    })
+    alert.messageText = title
     alert.accessoryView = picker
-    guard try await presentHueAlert(alert) == .alertSecondButtonReturn,
-          sorted.indices.contains(picker.indexOfSelectedItem) else { return false }
+    alert.addButton(withTitle: skipSingle ? "Continue" : "Edit")
+    alert.addButton(withTitle: skipSingle ? "Cancel" : "Done").keyEquivalent = "\u{1b}"
+    guard try await presentHueAlert(alert) == .alertFirstButtonReturn,
+          rows.indices.contains(picker.indexOfSelectedItem) else { return nil }
+    return rows[picker.indexOfSelectedItem]
+  }
+}
 
-    let record = sorted[picker.indexOfSelectedItem]
-    let confirm = makeHueAlert()
-    confirm.alertStyle = .warning
-    confirm.messageText = "Disconnect “\(label(for: record, among: records))”?"
-    confirm.informativeText = "Tuna will remove this bridge and its saved application key from this Mac."
-    confirm.addButton(withTitle: "Cancel")
-    confirm.addButton(withTitle: "Disconnect")
-    guard try await presentHueAlert(confirm) == .alertSecondButtonReturn else { return false }
-    try HueConnections.disconnect(record.id)
-    return true
+@MainActor
+private final class HueBridgeEditor: NSObject, NSTextFieldDelegate {
+  private let row: ExtensionConnectionRecord
+  private let name: NSTextField
+  private let address: NSTextField
+  private let testButton = NSButton(title: "Test Connection", target: nil, action: nil)
+  private let status = NSTextField(wrappingLabelWithString: "")
+  private weak var saveButton: NSButton?
+  private var tested: HueConnections.TestedAddress?
+  private var testTask: Task<Void, Never>?
+
+  init(row: ExtensionConnectionRecord) {
+    self.row = row
+    name = NSTextField(string: row.trimmedDisplayName)
+    address = NSTextField(string: row.trimmedBaseURLString)
+    super.init()
+    address.delegate = self
+    testButton.target = self
+    testButton.action = #selector(testConnection)
+  }
+
+  func edit() async throws -> Bool {
+    let alert = makeHueAlert()
+    alert.messageText = "Edit Hue Bridge"
+    alert.informativeText = "Bridge ID: \(row.fieldValue(for: HueConnections.bridgeIDField))"
+    alert.accessoryView = form()
+    saveButton = alert.addButton(withTitle: "Save")
+    alert.addButton(withTitle: "Back").keyEquivalent = "\u{1b}"
+    alert.addButton(withTitle: "Remove…")
+    alert.layout()
+    alert.window.initialFirstResponder = address
+    defer { testTask?.cancel() }
+
+    while true {
+      let response = try await presentHueAlert(alert)
+      testTask?.cancel()
+      switch response {
+      case .alertFirstButtonReturn:
+        do {
+          return try await HueConnections.update(row, name: name.stringValue, address: address.stringValue, tested: tested)
+        } catch is CancellationError {
+          throw CancellationError()
+        } catch {
+          status.stringValue = error.localizedDescription
+        }
+      case .alertThirdButtonReturn:
+        guard try await confirmRemoval() else { continue }
+        try HueConnections.remove(row)
+        return true
+      default:
+        return false
+      }
+    }
+  }
+
+  private func form() -> NSView {
+    name.setAccessibilityLabel("Bridge name")
+    address.setAccessibilityLabel("Bridge address")
+    status.setAccessibilityLabel("Connection test status")
+    let addressRow = NSStackView(views: [address, testButton])
+    addressRow.orientation = .horizontal
+    addressRow.alignment = .centerY
+    let form = NSStackView(views: [
+      NSTextField(labelWithString: "Name"), name,
+      NSTextField(labelWithString: "Bridge Address"), addressRow, status,
+    ])
+    form.orientation = .vertical
+    form.alignment = .leading
+    NSLayoutConstraint.activate([
+      name.widthAnchor.constraint(equalToConstant: 420),
+      addressRow.widthAnchor.constraint(equalTo: name.widthAnchor),
+      status.widthAnchor.constraint(equalTo: name.widthAnchor),
+      status.heightAnchor.constraint(equalToConstant: 52),
+    ])
+    form.setFrameSize(form.fittingSize)
+    return form
+  }
+
+  func controlTextDidChange(_ notification: Notification) {
+    tested = nil
+    status.stringValue = ""
+  }
+
+  @objc private func testConnection() {
+    let input = address.stringValue
+    address.isEnabled = false
+    testButton.isEnabled = false
+    saveButton?.isEnabled = false
+    status.stringValue = "Testing the entered address…"
+    tested = nil
+    testTask = Task { [weak self] in
+      guard let self else { return }
+      defer {
+        address.isEnabled = true
+        testButton.isEnabled = true
+        saveButton?.isEnabled = true
+      }
+      do {
+        tested = try await HueConnections.testAddress(input, for: row)
+        status.stringValue = "Connection verified at this address."
+      } catch is CancellationError {
+        status.stringValue = ""
+      } catch {
+        status.stringValue = error.localizedDescription
+      }
+    }
+  }
+
+  private func confirmRemoval() async throws -> Bool {
+    let alert = makeHueAlert()
+    alert.alertStyle = .warning
+    alert.messageText = "Remove this Hue bridge?"
+    alert.informativeText = "This removes the connection and application key from Tuna."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Remove")
+    return try await presentHueAlert(alert) == .alertSecondButtonReturn
   }
 }

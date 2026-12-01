@@ -1,14 +1,15 @@
 import Foundation
 import TunaKit
 
-struct HueConnection: Codable, Equatable, Sendable {
+struct HueConnection: Equatable, Sendable {
   let id: String
   let generation: UUID
   var address: String
+  var settingsRevision: Date?
   var name: String
 
-  init(address: String, id: String) {
-    generation = UUID()
+  init(address: String, id: String, generation: UUID = UUID()) {
+    self.generation = generation
     self.id = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     self.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
     name = "Hue Bridge \(self.id.uppercased())"
@@ -21,11 +22,45 @@ struct HueConnection: Codable, Equatable, Sendable {
 
 @MainActor
 enum HueConnections {
-  private static let settings = CatalogSettingStore(
-    catalogIdentifier: Bundle(for: HueExtension.self).bundleIdentifier ?? "com.brnbw.tuna.plugins.hue"
+  nonisolated static let providerIdentifier = "hue-bridge"
+  nonisolated static let bridgeIDField = CatalogSettingDefinition(
+    key: "BridgeID", type: .string, label: "Bridge ID", defaultValue: "",
+    description: "The 16 hexadecimal digits identifying your Philips Hue bridge."
   )
-  private static let recordsKey = settings.key(for: "Bridges")
-  private static let service = "\(settings.catalogIdentifier).bridges"
+
+  private static let bundleID = Bundle(for: HueExtension.self).bundleIdentifier ?? "com.brnbw.tuna.plugins.hue"
+  private static let store = ExtensionConnectionStore(
+    extensionIdentifier: bundleID, providerIdentifier: providerIdentifier
+  )
+  private static let settings = CatalogSettingStore(catalogIdentifier: bundleID)
+  private static let pinsKey = settings.key(for: "VerifiedBridgeIdentities")
+
+  struct Pin: Codable {
+    let createdAt: Date
+    let bridgeID: String
+    let generation: UUID
+  }
+
+  struct Target: Equatable, Sendable {
+    let row: ExtensionConnectionRecord
+    let connection: HueConnection
+  }
+
+  struct Inventory {
+    var count = 0
+    var targets: [String: Target] = [:]
+    var pending: [ExtensionConnectionRecord] = []
+    var problems: [String] = []
+  }
+
+  // The host and SDK do not expose a conditional write. Keep recovered addresses
+  // in memory so a rediscovery cannot overwrite a Settings edit or restore a deletion.
+  private struct RecoveredAddress {
+    let row: ExtensionConnectionRecord
+    let address: String
+  }
+
+  private static var recoveredAddresses: [UUID: RecoveredAddress] = [:]
 
   @MainActor
   struct Access {
@@ -33,55 +68,239 @@ enum HueConnections {
     let key: @MainActor (String) -> String?
     let recovery: RecoveryDiscovery
     let client: @MainActor (HueConnection, String) throws -> HueBridge
-    let saveChanges: @MainActor (HueConnection, HueConnection) throws -> Void
+    let rememberAddress: @MainActor (HueConnection) -> Void
   }
 
   private static let liveAccess = Access(
-    record: { try records()[$0] },
-    key: { KeychainStore.stringValue(service: service, account: $0) },
+    record: { id in
+      guard let target = inventory().targets[id] else { return nil }
+      var connection = target.connection
+      if let recovered = recoveredAddresses[connection.generation], recovered.row == target.row {
+        connection.address = recovered.address
+      }
+      return connection
+    },
+    key: { id in inventory().targets[id].flatMap { key(for: $0.row) } },
     recovery: RecoveryDiscovery(load: DiscoveredHueBridge.discover),
     client: { try $0.client(key: $1) },
-    saveChanges: saveChanges
+    rememberAddress: { updated in
+      guard let target = inventory().targets[updated.id],
+            target.connection.generation == updated.generation else { return }
+      recoveredAddresses[updated.generation] = RecoveredAddress(row: target.row, address: updated.address)
+    }
   )
 
-  static func records() throws -> [String: HueConnection] {
-    guard let data = settings.defaults.data(forKey: recordsKey) else { return [:] }
-    return try JSONDecoder().decode([String: HueConnection].self, from: data)
+  private static var pins: [String: Pin] {
+    guard let data = settings.defaults.data(forKey: pinsKey) else { return [:] }
+    return (try? JSONDecoder().decode([String: Pin].self, from: data)) ?? [:]
+  }
+
+  private static func bridgeID(for row: ExtensionConnectionRecord) -> String {
+    row.fieldValue(for: bridgeIDField).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
+  private static func pin(_ row: ExtensionConnectionRecord, bridgeID: String, generation: UUID) throws {
+    let rows = store.records()
+    var current = pins.filter { id, pin in rows.contains { $0.id == id && $0.createdAt == pin.createdAt } }
+    current[row.id] = Pin(createdAt: row.createdAt, bridgeID: bridgeID, generation: generation)
+    settings.defaults.set(try JSONEncoder().encode(current), forKey: pinsKey)
+  }
+
+  static func key(for row: ExtensionConnectionRecord) -> String? {
+    store.accessToken(for: row)
+  }
+
+  static func managementRows() -> [ExtensionConnectionRecord] {
+    store.orderedRecords()
+  }
+
+  struct TestedAddress {
+    fileprivate let host: String
+    fileprivate let key: String
+    fileprivate let generation: UUID
+    fileprivate let row: ExtensionConnectionRecord
+  }
+
+  static func testAddress(_ input: String, for row: ExtensionConnectionRecord) async throws -> TestedAddress {
+    let pin = try verifiedPin(for: row, among: currentRows(containing: row))
+    let host = try address(from: input)
+    guard let key = key(for: row) else {
+      throw HueError.configuration("The bridge has no saved application key.")
+    }
+    let client = try HueBridge(address: host, id: pin.bridgeID, key: key)
+    _ = try await client.groups()
+    try Task.checkCancellation()
+    let currentPin = try verifiedPin(for: row, among: currentRows(containing: row))
+    guard currentPin.generation == pin.generation, self.key(for: row) == key else { throw changedConnection }
+    return TestedAddress(host: host, key: key, generation: pin.generation, row: row)
+  }
+
+  static func update(
+    _ row: ExtensionConnectionRecord, name: String, address input: String, tested: TestedAddress?
+  ) async throws -> Bool {
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let addressChanged = input.trimmingCharacters(in: .whitespacesAndNewlines) != row.trimmedBaseURLString
+    guard !name.isEmpty else { throw HueError.configuration("Enter a name for the bridge.") }
+    guard name != row.trimmedDisplayName || addressChanged else { return false }
+
+    var updated = row
+    updated.displayName = name
+    var checked: TestedAddress?
+    if addressChanged {
+      let host = try address(from: input)
+      if let tested, tested.host == host, tested.row == row {
+        checked = tested
+      } else {
+        checked = try await testAddress(input, for: row)
+      }
+      updated.baseURLString = "https://\(host)"
+    }
+
+    try Task.checkCancellation()
+    let rows = try currentRows(containing: row)
+    guard let key = key(for: row) else {
+      throw HueError.configuration("The bridge has no saved application key.")
+    }
+    if let checked {
+      let pin = try verifiedPin(for: row, among: rows)
+      guard checked.key == key, pin.generation == checked.generation else { throw changedConnection }
+    }
+    try store.save(updated, accessToken: key, refreshToken: store.refreshToken(for: row))
+    return true
+  }
+
+  static func remove(_ row: ExtensionConnectionRecord) throws {
+    _ = try currentRows(containing: row)
+    try store.delete(recordID: row.id)
+    if let generation = pins[row.id]?.generation {
+      recoveredAddresses.removeValue(forKey: generation)
+    }
+  }
+
+  private static let changedConnection = HueError.configuration(
+    "This connection changed. Reopen Manage Hue Bridges and try again."
+  )
+
+  private static func currentRows(containing row: ExtensionConnectionRecord) throws -> [ExtensionConnectionRecord] {
+    let rows = store.records()
+    guard rows.contains(row) else { throw changedConnection }
+    return rows
+  }
+
+  private static func verifiedPin(for row: ExtensionConnectionRecord, among rows: [ExtensionConnectionRecord]) throws -> Pin {
+    let id = bridgeID(for: row)
+    guard let pin = pins[row.id], pin.createdAt == row.createdAt, pin.bridgeID == id else {
+      throw HueError.configuration("Verify this bridge before testing its address.")
+    }
+    guard rows.filter({ bridgeID(for: $0) == id }).count == 1 else {
+      throw HueError.configuration("Remove duplicate connections for this Bridge ID before testing.")
+    }
+    return pin
+  }
+
+  static func address(from input: String) throws -> String {
+    let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    let candidate = value.contains("://") ? value : "https://\(value)"
+    if let url = URLComponents(string: candidate), url.scheme?.lowercased() == "https",
+       url.user == nil, url.password == nil, url.port == nil,
+       url.query == nil, url.fragment == nil,
+       url.percentEncodedPath.isEmpty || url.percentEncodedPath == "/",
+       let host = url.host, url.percentEncodedHost == host,
+       (try? HueBridge.origin(address: host, port: nil)) != nil {
+      return host.lowercased()
+    }
+    throw HueError.configuration("Enter a bridge IPv4 address or local hostname using HTTPS.")
+  }
+
+  static func inventory() -> Inventory {
+    inventory(rows: store.orderedRecords(), pins: pins)
+  }
+
+  static func inventory(rows: [ExtensionConnectionRecord], pins: [String: Pin]) -> Inventory {
+    let byBridgeID = Dictionary(grouping: rows, by: bridgeID(for:))
+    var result = Inventory(count: rows.count)
+    for row in rows {
+      let id = bridgeID(for: row)
+      let name = row.trimmedDisplayName.isEmpty ? "Hue Bridge \(id.uppercased())" : row.trimmedDisplayName
+      guard HueBridge.isCanonicalID(id) else {
+        result.problems.append("\(name): Enter a valid Bridge ID in Connections.")
+        continue
+      }
+      guard byBridgeID[id]?.count == 1 else {
+        result.problems.append("\(name): Remove duplicate connections for Bridge ID \(id.uppercased()).")
+        continue
+      }
+      guard let address = try? address(from: row.trimmedBaseURLString) else {
+        result.problems.append("\(name): Enter a valid HTTPS address in Connections.")
+        continue
+      }
+      guard let pin = pins[row.id], pin.createdAt == row.createdAt else {
+        result.pending.append(row)
+        continue
+      }
+      guard pin.bridgeID == id else {
+        result.problems.append("\(name): Restore the original Bridge ID or remove and add the connection again.")
+        continue
+      }
+      var connection = HueConnection(address: address, id: id, generation: pin.generation)
+      connection.name = name
+      connection.settingsRevision = row.updatedAt
+      result.targets[id] = Target(row: row, connection: connection)
+    }
+    return result
   }
 
   static func add(address: String, id: String, key: String) async throws -> String {
-    var record = HueConnection(address: address, id: id)
-    try requireNew(record.id)
+    var connection = HueConnection(address: address, id: id)
+    try requireNew(connection.id)
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    let client = try record.client(key: key)
+    let client = try connection.client(key: key)
     async let name = try? client.name()
     _ = try await client.groups()
-    if let name = await name, !name.isEmpty { record.name = name }
+    if let name = await name, !name.isEmpty { connection.name = name }
     try Task.checkCancellation()
+    try requireNew(connection.id)
 
-    var saved = try records()
-    guard saved[record.id] == nil else { throw alreadyConnected }
-    saved[record.id] = record
-    let data = try JSONEncoder().encode(saved)
-    try storeKey(key, for: record.id)
-    settings.defaults.set(data, forKey: recordsKey)
-    return record.name
+    var row = ExtensionConnectionRecord(
+      providerIdentifier: providerIdentifier, displayName: connection.name,
+      baseURLString: "https://\(connection.address)"
+    )
+    row.fieldValues[bridgeIDField.key] = connection.id
+    try store.save(row, accessToken: key)
+    guard let saved = store.records().first(where: { $0.id == row.id }), self.key(for: saved) == key else {
+      throw HueError.configuration("Could not read back the saved Hue connection. Check it in Tuna Settings.")
+    }
+    try pin(saved, bridgeID: connection.id, generation: connection.generation)
+    return connection.name
+  }
+
+  static func savedBridgeIDs() -> Set<String> {
+    Set(store.records().map(bridgeID(for:)))
   }
 
   static func requireNew(_ id: String) throws {
-    if try records()[id] != nil { throw alreadyConnected }
+    guard !savedBridgeIDs().contains(id) else {
+      throw HueError.configuration("This Hue bridge already has a connection. Check Hue Control in Tuna’s Sources settings.")
+    }
   }
 
-  static func disconnect(_ id: String) throws {
-    var saved = try records()
-    guard saved.removeValue(forKey: id) != nil else { return }
-    let data = try JSONEncoder().encode(saved)
+  static func verificationCandidate(_ row: ExtensionConnectionRecord) async throws -> String {
+    let client = try HueBridge(address: address(from: row.trimmedBaseURLString), id: bridgeID(for: row))
+    return try await client.name() ?? ""
+  }
 
-    guard KeychainStore.delete(service: service, account: id)
-      || KeychainStore.readString(service: service, account: id) == .notFound else {
-      throw HueError.configuration("Could not remove the Hue application key from Keychain.")
+  static func verify(_ row: ExtensionConnectionRecord) async throws {
+    let id = bridgeID(for: row)
+    guard inventory().pending.contains(row), let key = key(for: row) else {
+      throw HueError.configuration("The connection changed or has no application key. Check it in Tuna Settings.")
     }
-    settings.defaults.set(data, forKey: recordsKey)
+    let client = try HueBridge(address: address(from: row.trimmedBaseURLString), id: id, key: key)
+    _ = try await client.groups()
+    try Task.checkCancellation()
+    guard inventory().pending.contains(row), self.key(for: row) == key else {
+      throw HueError.configuration("The connection changed during verification. Try again.")
+    }
+    try pin(row, bridgeID: id, generation: UUID())
   }
 
   static func use<T: Sendable>(
@@ -97,7 +316,8 @@ enum HueConnections {
     } catch let error as URLError {
       try Task.checkCancellation()
       guard canRecoverAddress(after: error) else { throw error }
-      guard var current = try access.record(id), current.generation == record.generation else {
+      guard var current = try access.record(id), current.generation == record.generation,
+            current.settingsRevision == record.settingsRevision else {
         throw HueError.disconnected
       }
       var discoveredAddress: String?
@@ -107,7 +327,8 @@ enum HueConnections {
           $0.id.lowercased() == id && $0.internalipaddress != record.address
         }?.internalipaddress
         // A concurrent request may already have found a new address.
-        guard let latest = try access.record(id), latest.generation == record.generation else {
+        guard let latest = try access.record(id), latest.generation == record.generation,
+              latest.settingsRevision == record.settingsRevision else {
           throw HueError.disconnected
         }
         current = latest
@@ -115,18 +336,15 @@ enum HueConnections {
       guard let retryAddress = current.address == record.address ? discoveredAddress : current.address else {
         throw error
       }
-      guard let currentKey = access.key(id) else {
+      guard access.key(id) == key else {
         throw HueError.disconnected
       }
       var updated = current
       updated.address = retryAddress
-      let result = try await operation(access.client(updated, currentKey))
+      let result = try await operation(access.client(updated, key))
       try Task.checkCancellation()
-      if updated.address != current.address, var latest = try access.record(id),
-         latest.generation == current.generation, latest.address == current.address {
-        let previous = latest
-        latest.address = updated.address
-        try access.saveChanges(previous, latest)
+      if updated.address != current.address, try access.record(id) == current, access.key(id) == key {
+        access.rememberAddress(updated)
       }
       return result
     }
@@ -138,31 +356,6 @@ enum HueConnections {
       return true
     default:
       return false
-    }
-  }
-
-  static func updateName(_ name: String, for id: String, generation: UUID) throws {
-    guard !name.isEmpty, let record = try records()[id], record.generation == generation else { return }
-    var updated = record
-    updated.name = name
-    try saveChanges(from: record, to: updated)
-  }
-
-  private static let alreadyConnected = HueError.configuration(
-    "This Hue bridge is already connected. Use Manage Hue Bridges to disconnect it first."
-  )
-
-  private static func saveChanges(from original: HueConnection, to updated: HueConnection) throws {
-    guard original != updated else { return }
-    var saved = try records()
-    guard saved[original.id] == original else { return }
-    saved[updated.id] = updated
-    settings.defaults.set(try JSONEncoder().encode(saved), forKey: recordsKey)
-  }
-
-  private static func storeKey(_ key: String, for id: String) throws {
-    guard KeychainStore.setString(key, service: service, account: id) else {
-      throw HueError.configuration("Could not save the Hue application key in Keychain.")
     }
   }
 }
