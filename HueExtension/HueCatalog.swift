@@ -171,14 +171,14 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   private func manageBridges() async throws {
-    while let row = try await Self.chooseBridge(
-      from: HueConnections.managementRows(), title: "Manage Hue Bridges",
-      accessibilityLabel: "Saved Hue bridges", skipSingle: false
-    ) {
-      if try await HueBridgeEditor(row: row).edit() {
-        await refreshAfterBridgeChange()
-      }
+    let manager = HueBridgeManager()
+    do {
+      try await manager.run()
+    } catch {
+      if manager.changed { await refreshAfterBridgeChange() }
+      throw error
     }
+    if manager.changed { await refreshAfterBridgeChange() }
   }
 
   private static func verifyBridge() async throws -> Bool {
@@ -201,10 +201,9 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
   }
 
   private static func chooseBridge(
-    from rows: [ExtensionConnectionRecord], title: String, accessibilityLabel: String, skipSingle: Bool = true
+    from rows: [ExtensionConnectionRecord], title: String, accessibilityLabel: String
   ) async throws -> ExtensionConnectionRecord? {
-    guard !rows.isEmpty else { return nil }
-    if skipSingle && rows.count == 1 { return rows.first }
+    guard rows.count > 1 else { return rows.first }
     let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
     picker.setAccessibilityLabel(accessibilityLabel)
     for (index, row) in rows.enumerated() {
@@ -213,129 +212,243 @@ public final class HueCatalog: Catalog, CatalogDiagnosticsReporting {
     let alert = makeHueAlert()
     alert.messageText = title
     alert.accessoryView = picker
-    alert.addButton(withTitle: skipSingle ? "Continue" : "Edit")
-    alert.addButton(withTitle: skipSingle ? "Cancel" : "Done").keyEquivalent = "\u{1b}"
+    alert.addButton(withTitle: "Continue")
+    alert.addButton(withTitle: "Cancel")
     guard try await presentHueAlert(alert) == .alertFirstButtonReturn,
           rows.indices.contains(picker.indexOfSelectedItem) else { return nil }
     return rows[picker.indexOfSelectedItem]
   }
 }
 
+/// One window that lists saved bridges and edits the selected one in place.
+///
+/// Workaround: TunaKit cannot open Hue Control's Connections page directly, add a
+/// Test Connection button to its native editor, or validate a connection on save.
 @MainActor
-private final class HueBridgeEditor: NSObject, NSTextFieldDelegate {
-  private let row: ExtensionConnectionRecord
-  private let name: NSTextField
-  private let address: NSTextField
+private final class HueBridgeManager: NSObject, NSTableViewDataSource, NSTableViewDelegate,
+  NSTextFieldDelegate, NSWindowDelegate
+{
+  private let alert = makeHueAlert()
+  private let table = NSTableView()
+  private let name = NSTextField()
+  private let address = NSTextField()
+  private let bridgeID = NSTextField(labelWithString: "")
   private let testButton = NSButton(title: "Test Connection", target: nil, action: nil)
   private let status = NSTextField(wrappingLabelWithString: "")
-  private weak var saveButton: NSButton?
+  private lazy var saveButton = alert.addButton(withTitle: "Save")
+  private lazy var doneButton = alert.addButton(withTitle: "Done")
+  private lazy var removeButton = alert.addButton(withTitle: "Remove…")
+  private var rows: [ExtensionConnectionRecord] = []
   private var tested: HueConnections.TestedAddress?
-  private var testTask: Task<Void, Never>?
+  private var work: Task<Void, Never>?
+  private var closing: CheckedContinuation<Void, Never>?
+  private var closed = false
+  private(set) var changed = false
 
-  init(row: ExtensionConnectionRecord) {
-    self.row = row
-    name = NSTextField(string: row.trimmedDisplayName)
-    address = NSTextField(string: row.trimmedBaseURLString)
-    super.init()
-    address.delegate = self
+  func run() async throws {
+    try Task.checkCancellation()
+    build()
+    reload(selecting: nil)
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        guard !closed, !Task.isCancelled else { return continuation.resume() }
+        closing = continuation
+        NSApp.activate()
+        alert.window.makeKeyAndOrderFront(nil)
+      }
+    } onCancel: {
+      Task { @MainActor in self.close() }
+    }
+    try Task.checkCancellation()
+  }
+
+  private func build() {
+    alert.messageText = "Manage Hue Bridges"
+    alert.informativeText = "Select a bridge to rename it, change its address, or remove it."
+    saveButton.target = self
+    saveButton.action = #selector(savePressed)
+    doneButton.target = self
+    doneButton.action = #selector(donePressed)
+    doneButton.keyEquivalent = "\u{1b}"
+    removeButton.target = self
+    removeButton.action = #selector(removePressed)
     testButton.target = self
     testButton.action = #selector(testConnection)
-  }
 
-  func edit() async throws -> Bool {
-    let alert = makeHueAlert()
-    alert.messageText = "Edit Hue Bridge"
-    alert.informativeText = "Bridge ID: \(row.fieldValue(for: HueConnections.bridgeIDField))"
-    alert.accessoryView = form()
-    saveButton = alert.addButton(withTitle: "Save")
-    alert.addButton(withTitle: "Back").keyEquivalent = "\u{1b}"
-    alert.addButton(withTitle: "Remove…")
-    alert.layout()
-    alert.window.initialFirstResponder = address
-    defer { testTask?.cancel() }
+    let scroll = NSScrollView()
+    scroll.hasVerticalScroller = true
+    scroll.borderType = .lineBorder
+    scroll.documentView = table
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("bridge"))
+    column.width = 405
+    table.addTableColumn(column)
+    table.headerView = nil
+    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+    table.style = .plain
+    table.usesAlternatingRowBackgroundColors = true
+    table.setAccessibilityLabel("Saved Hue bridges")
+    table.dataSource = self
+    table.delegate = self
 
-    while true {
-      let response = try await presentHueAlert(alert)
-      testTask?.cancel()
-      switch response {
-      case .alertFirstButtonReturn:
-        do {
-          return try await HueConnections.update(row, name: name.stringValue, address: address.stringValue, tested: tested)
-        } catch is CancellationError {
-          throw CancellationError()
-        } catch {
-          status.stringValue = error.localizedDescription
-        }
-      case .alertThirdButtonReturn:
-        guard try await confirmRemoval() else { continue }
-        try HueConnections.remove(row)
-        return true
-      default:
-        return false
-      }
-    }
-  }
-
-  private func form() -> NSView {
     name.setAccessibilityLabel("Bridge name")
     address.setAccessibilityLabel("Bridge address")
-    status.setAccessibilityLabel("Connection test status")
+    address.delegate = self
+    bridgeID.textColor = .secondaryLabelColor
+    bridgeID.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    status.setAccessibilityLabel("Bridge status")
     let addressRow = NSStackView(views: [address, testButton])
     addressRow.orientation = .horizontal
     addressRow.alignment = .centerY
     let form = NSStackView(views: [
+      scroll,
       NSTextField(labelWithString: "Name"), name,
-      NSTextField(labelWithString: "Bridge Address"), addressRow, status,
+      NSTextField(labelWithString: "Bridge Address"), addressRow, bridgeID, status,
     ])
     form.orientation = .vertical
     form.alignment = .leading
+    form.setCustomSpacing(14, after: scroll)
     NSLayoutConstraint.activate([
-      name.widthAnchor.constraint(equalToConstant: 420),
-      addressRow.widthAnchor.constraint(equalTo: name.widthAnchor),
-      status.widthAnchor.constraint(equalTo: name.widthAnchor),
-      status.heightAnchor.constraint(equalToConstant: 52),
+      scroll.widthAnchor.constraint(equalToConstant: 420),
+      scroll.heightAnchor.constraint(equalToConstant: 124),
+      name.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+      addressRow.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+      status.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+      status.heightAnchor.constraint(equalToConstant: 36),
     ])
     form.setFrameSize(form.fittingSize)
-    return form
+    alert.accessoryView = form
+    alert.layout()
+    alert.window.delegate = self
+    alert.window.initialFirstResponder = table
   }
 
-  func controlTextDidChange(_ notification: Notification) {
-    tested = nil
-    status.stringValue = ""
+  private var selected: ExtensionConnectionRecord? {
+    rows.indices.contains(table.selectedRow) ? rows[table.selectedRow] : nil
   }
 
-  @objc private func testConnection() {
-    let input = address.stringValue
-    address.isEnabled = false
-    testButton.isEnabled = false
-    saveButton?.isEnabled = false
-    status.stringValue = "Testing the entered address…"
+  private func reload(selecting id: ExtensionConnectionRecord.ID?, fallback: Int = 0) {
+    rows = HueConnections.managementRows()
+    table.reloadData()
+    let index = id.flatMap { id in rows.firstIndex { $0.id == id } } ?? min(fallback, rows.count - 1)
+    if rows.indices.contains(index) {
+      table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+      table.scrollRowToVisible(index)
+    } else {
+      table.deselectAll(nil)
+    }
+    loadSelection()
+  }
+
+  private func loadSelection() {
     tested = nil
-    testTask = Task { [weak self] in
-      guard let self else { return }
-      defer {
-        address.isEnabled = true
-        testButton.isEnabled = true
-        saveButton?.isEnabled = true
-      }
-      do {
-        tested = try await HueConnections.testAddress(input, for: row)
-        status.stringValue = "Connection verified at this address."
-      } catch is CancellationError {
-        status.stringValue = ""
-      } catch {
-        status.stringValue = error.localizedDescription
-      }
+    status.stringValue = rows.isEmpty ? "No Hue bridges are connected." : ""
+    name.stringValue = selected?.trimmedDisplayName ?? ""
+    address.stringValue = selected?.trimmedBaseURLString ?? ""
+    bridgeID.stringValue = selected.map { "Bridge ID: \($0.fieldValue(for: HueConnections.bridgeIDField))" } ?? ""
+    setBusy(false)
+  }
+
+  private func setBusy(_ busy: Bool) {
+    let editable = !busy && selected != nil
+    for control in [name, address, testButton, saveButton, removeButton] as [NSControl] {
+      control.isEnabled = editable
     }
   }
 
-  private func confirmRemoval() async throws -> Bool {
-    let alert = makeHueAlert()
-    alert.alertStyle = .warning
-    alert.messageText = "Remove this Hue bridge?"
-    alert.informativeText = "This removes the connection and application key from Tuna."
-    alert.addButton(withTitle: "Cancel")
-    alert.addButton(withTitle: "Remove")
-    return try await presentHueAlert(alert) == .alertSecondButtonReturn
+  /// Runs one bridge operation while the window stays open and the list is locked.
+  private func perform(_ message: String, _ operation: @escaping @MainActor () async throws -> String?) {
+    guard work == nil else { return }
+    setBusy(true)
+    status.stringValue = message
+    work = Task { [weak self] in
+      guard let self else { return }
+      let result: String?
+      do {
+        result = try await operation()
+      } catch is CancellationError {
+        result = ""
+      } catch {
+        result = error.localizedDescription
+      }
+      work = nil
+      setBusy(false)
+      if let result { status.stringValue = result }
+    }
+  }
+
+  @objc private func savePressed() {
+    guard let row = selected else { return }
+    let newName = name.stringValue, input = address.stringValue, tested = tested
+    perform("Saving…") { [weak self] in
+      guard try await HueConnections.update(row, name: newName, address: input, tested: tested) else {
+        return "No changes to save."
+      }
+      self?.changed = true
+      self?.reload(selecting: row.id)
+      return "Saved."
+    }
+  }
+
+  @objc private func testConnection() {
+    guard let row = selected else { return }
+    let input = address.stringValue
+    tested = nil
+    perform("Testing the entered address…") { [weak self] in
+      self?.tested = try await HueConnections.testAddress(input, for: row)
+      return "Connection verified at this address."
+    }
+  }
+
+  @objc private func removePressed() {
+    guard let row = selected else { return }
+    let index = table.selectedRow
+    perform("") { [weak self] in
+      guard let self else { return nil }
+      let confirm = makeHueAlert()
+      confirm.alertStyle = .warning
+      confirm.messageText = "Remove “\(row.trimmedDisplayName)”?"
+      confirm.informativeText = "This removes the connection and application key from Tuna."
+      confirm.addButton(withTitle: "Cancel")
+      confirm.addButton(withTitle: "Remove").hasDestructiveAction = true
+      guard await confirm.beginSheetModal(for: alert.window) == .alertSecondButtonReturn else { return "" }
+      try Task.checkCancellation()
+      try HueConnections.remove(row)
+      changed = true
+      reload(selecting: nil, fallback: index)
+      return rows.isEmpty ? nil : "Removed “\(row.trimmedDisplayName)”."
+    }
+  }
+
+  @objc private func donePressed() { close() }
+
+  func windowWillClose(_ notification: Notification) { close() }
+
+  private func close() {
+    guard !closed else { return }
+    closed = true
+    work?.cancel()
+    if let sheet = alert.window.attachedSheet { alert.window.endSheet(sheet, returnCode: .cancel) }
+    alert.window.delegate = nil
+    alert.window.orderOut(nil)
+    closing?.resume()
+    closing = nil
+  }
+
+  func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+  func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    let label = NSTextField(labelWithString: "\(rows[row].trimmedDisplayName) · \(rows[row].trimmedBaseURLString)")
+    label.lineBreakMode = .byTruncatingMiddle
+    return label
+  }
+
+  func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { work == nil }
+
+  func tableViewSelectionDidChange(_ notification: Notification) { loadSelection() }
+
+  func controlTextDidChange(_ notification: Notification) {
+    guard (notification.object as? NSTextField) === address else { return }
+    tested = nil
+    status.stringValue = ""
   }
 }
