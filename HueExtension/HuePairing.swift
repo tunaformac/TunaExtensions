@@ -377,7 +377,7 @@ private struct HueLinkButtonIllustration: View {
 
   var body: some View {
     ZStack {
-      HueAmbientWash()
+      Color(white: dark ? 0.16 : 0.94)
       RoundedRectangle(cornerRadius: 19)
         .fill(.linearGradient(colors: [.white, Color(white: 0.87)], startPoint: .top, endPoint: .bottom))
         .strokeBorder(Color(white: 0.75))
@@ -423,55 +423,6 @@ private struct HueLinkButtonIllustration: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
-  }
-}
-
-private struct HueAmbientWash: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.colorScheme) private var colorScheme
-  @State private var settled = false
-
-  var body: some View {
-    let dark = colorScheme == .dark
-    let drift: CGFloat = settled || reduceMotion ? 1 : 0
-
-    Color(white: dark ? 0.16 : 0.94)
-      .overlay {
-        ZStack {
-          glow(.orange, opacity: dark ? 0.32 : 0.40)
-            .offset(x: -105 + 16 * drift, y: -30 + 6 * drift)
-          glow(.mint, opacity: dark ? 0.30 : 0.42)
-            .offset(x: 113 - 14 * drift, y: -22 + 4 * drift)
-          glow(.blue, opacity: dark ? 0.33 : 0.31)
-            .offset(x: 4 + 13 * drift, y: 64 - 7 * drift)
-        }
-      }
-    .animation(reduceMotion ? nil : .easeInOut(duration: 5), value: drift)
-    .id(reduceMotion)
-    .onAppear { settled = true }
-  }
-
-  private func glow(_ tint: Color, opacity: Double) -> some View {
-    Circle()
-      .fill(.radialGradient(
-        colors: [tint.opacity(opacity), tint.opacity(0)],
-        center: .center,
-        startRadius: 12,
-        endRadius: 111
-      ))
-      .frame(width: 222, height: 222)
-  }
-}
-
-@MainActor
-private final class HueAlert: NSAlert {
-  override func layout() {
-    super.layout()
-    // AppKit chooses the alert layout. Move only the view displaying our icon.
-    guard let content = window.contentView,
-          let iconView = content.subviews.compactMap({ $0 as? NSImageView })
-            .first(where: { $0.image === icon }) else { return }
-    iconView.frame.origin.x = content.bounds.midX - iconView.frame.width / 2
   }
 }
 
@@ -540,7 +491,7 @@ private final class HueAlertPresentation: NSObject, NSWindowDelegate {
 
 @MainActor
 func makeHueAlert() -> NSAlert {
-  let alert = HueAlert()
+  let alert = NSAlert()
   guard let logo = Bundle(for: HueExtension.self).image(forResource: "HueAlertIcon") else {
     return alert
   }
