@@ -67,6 +67,21 @@ final class HuePairingTests: XCTestCase {
   }
 
   @MainActor
+  func testAddressFieldUsesTheBareHostAndComparesParsedHosts() {
+    let row = ExtensionConnectionRecord(
+      providerIdentifier: HueConnections.providerIdentifier, displayName: "Bridge",
+      baseURLString: "https://192.0.2.10"
+    )
+    XCTAssertEqual(HueConnections.host(of: row), "192.0.2.10")
+    for same in ["192.0.2.10", " 192.0.2.10 ", "https://192.0.2.10", "HTTPS://192.0.2.10/"] {
+      XCTAssertTrue(HueConnections.hasSameAddress(same, as: row), same)
+    }
+    for different in ["192.0.2.11", "http://192.0.2.10", ""] {
+      XCTAssertFalse(HueConnections.hasSameAddress(different, as: row), different)
+    }
+  }
+
+  @MainActor
   func testDuplicateBridgeIDsAndUnsafeOriginsDoNotBecomeTargets() {
     let field = HueConnections.bridgeIDField
     let bridgeID = "001788fffe123456"

@@ -139,7 +139,7 @@ enum HueConnections {
     _ row: ExtensionConnectionRecord, name: String, address input: String, tested: TestedAddress?
   ) async throws -> Bool {
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    let addressChanged = input.trimmingCharacters(in: .whitespacesAndNewlines) != row.trimmedBaseURLString
+    let addressChanged = !hasSameAddress(input, as: row)
     guard !name.isEmpty else { throw HueError.configuration("Enter a name for the bridge.") }
     guard name != row.trimmedDisplayName || addressChanged else { return false }
 
@@ -210,6 +210,16 @@ enum HueConnections {
       return host.lowercased()
     }
     throw HueError.configuration("Enter a bridge IPv4 address or local hostname using HTTPS.")
+  }
+
+  /// The bridge host shown for a saved connection, or its raw address when that is invalid.
+  static func host(of row: ExtensionConnectionRecord) -> String {
+    (try? address(from: row.trimmedBaseURLString)) ?? row.trimmedBaseURLString
+  }
+
+  /// Whether the entered bare host or HTTPS URL names the saved bridge address.
+  static func hasSameAddress(_ input: String, as row: ExtensionConnectionRecord) -> Bool {
+    host(of: row) == ((try? address(from: input)) ?? input.trimmingCharacters(in: .whitespacesAndNewlines))
   }
 
   static func inventory() -> Inventory {

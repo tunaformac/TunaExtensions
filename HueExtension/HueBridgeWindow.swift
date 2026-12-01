@@ -101,7 +101,7 @@ final class HueBridgeManagerModel {
   var hasEdits: Bool {
     guard let row = selected else { return false }
     return name.trimmingCharacters(in: .whitespacesAndNewlines) != row.trimmedDisplayName
-      || address.trimmingCharacters(in: .whitespacesAndNewlines) != row.trimmedBaseURLString
+      || !HueConnections.hasSameAddress(address, as: row)
   }
 
   func reload(selecting id: ExtensionConnectionRecord.ID? = nil) {
@@ -165,7 +165,7 @@ final class HueBridgeManagerModel {
 
   private func load() {
     name = selected?.trimmedDisplayName ?? ""
-    address = selected?.trimmedBaseURLString ?? ""
+    address = selected.map(HueConnections.host(of:)) ?? ""
     tested = nil
     status = nil
   }
@@ -201,7 +201,7 @@ struct HueBridgeManagerView: View {
         List(model.rows, selection: $model.selection) { row in
           VStack(alignment: .leading, spacing: 2) {
             Text(row.trimmedDisplayName).lineLimit(1)
-            Text(Self.host(of: row))
+            Text(HueConnections.host(of: row))
               .font(.caption)
               .foregroundStyle(.secondary)
               .lineLimit(1)
@@ -299,11 +299,6 @@ struct HueBridgeManagerView: View {
 
   /// Shared height so the sidebar and detail bottom bars line up.
   private static let barHeight: CGFloat = 52
-
-  private static func host(of row: ExtensionConnectionRecord) -> String {
-    let url = row.trimmedBaseURLString
-    return URLComponents(string: url)?.host ?? url
-  }
 }
 
 private struct StatusLine: View {
