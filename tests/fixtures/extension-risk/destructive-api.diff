@@ -1,0 +1,13 @@
+diff --git a/AcmeExtension/AcmeActions.swift b/AcmeExtension/AcmeActions.swift
+index 8dd3e6d..a6bd12e 100644
+--- a/AcmeExtension/AcmeActions.swift
++++ b/AcmeExtension/AcmeActions.swift
+@@ -7,4 +7,8 @@ enum AcmeActions {
+     confirmButtonTitle: "Archive",
+     isDestructive: true
+   )
++
++  static func forget(_ cache: URL) {
++    try? FileManager.default.removeItem(at: cache)
++  }
+ }

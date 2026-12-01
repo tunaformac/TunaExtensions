@@ -1,0 +1,28 @@
+# Extension schemes built, installed and released by the Makefile (EXTENSION_SCHEMES).
+# One scheme per line, sorted by extension folder, so admissions that add different
+# extensions don't conflict. GitHubExtension's scheme is TunaGitHub; it sits where GitHub sorts.
+# Blank lines and lines starting with # are ignored.
+
+ArenaExtension
+BrewExtension
+ChromeExtension
+CleanShotExtension
+CloudShareExtension
+FancyTextExtension
+TunaGitHub
+GiphyExtension
+MemeGeneratorExtension
+Messages2FAExtension
+MusicExtension
+MyMindExtension
+NotesExtension
+NotionExtension
+ObsidianExtension
+OpenTerminalHereExtension
+PoofExtension
+RemindersExtension
+SafariExtension
+SpotifyExtension
+StrongboxExtension
+ThingsExtension
+TranslateExtension

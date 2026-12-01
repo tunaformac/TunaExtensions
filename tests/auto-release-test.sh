@@ -85,6 +85,10 @@ store '{"com.brnbw.tuna.plugins.acme": "0.1", "com.brnbw.tuna.plugins.other": "1
 printf '\ttrue\n' >>"$REPO/Makefile"
 g commit -qam "Touch the Makefile"
 plan "" "this push changed shared files (Makefile)"
+# So does editing the scheme list for anything but a newly admitted extension.
+printf 'NotNewExtension\n' >>"$REPO/extension-schemes.txt"
+g commit -qam "List a scheme without its extension"
+plan "" "this push changed shared files (extension-schemes.txt)"
 
 # An extension changed together with something outside it, earlier on main, needs the maintainer.
 g checkout -q -b mixed "$BASE"

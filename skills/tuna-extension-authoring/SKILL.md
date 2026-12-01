@@ -90,9 +90,9 @@ Keep the packet compact but complete:
 1. Create a branch in TunaExtensions. Copy the closest existing extension project for project wiring,
    rename it consistently (P1: bundle ID `com.brnbw.tuna.plugins.<name>`, folder and scheme
    `<Name>Extension`), remove all example-specific behavior, and register it in
-   `TunaExtensions.xcworkspace`, `EXTENSION_SCHEMES` in the `Makefile`, and the README table. Use
-   the real extensions as recipes for browse, provider, framework, action, and connection
-   variants; do not inherit machinery absent from the approved design.
+   `TunaExtensions.xcworkspace`, on a line of its own in `extension-schemes.txt` (folder order),
+   and in the README table. Use the real extensions as recipes for browse, provider, framework,
+   action, and connection variants; do not inherit machinery absent from the approved design.
 2. Keep stable catalog/item/action/type/provider/setting IDs. Separate content, browse companions,
    and target-only sources when their global-search semantics differ.
 3. Preserve source-native data and formatting for writes. Use Tuna-owned review/confirmation for

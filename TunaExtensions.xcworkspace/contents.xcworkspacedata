@@ -26,6 +26,9 @@
       location = "group:GiphyExtension/GiphyExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:MemeGeneratorExtension/MemeGeneratorExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:Messages2FAExtension/Messages2FAExtension.xcodeproj">
    </FileRef>
    <FileRef
@@ -42,6 +45,9 @@
    </FileRef>
    <FileRef
       location = "group:ObsidianExtension/ObsidianExtension.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:OpenTerminalHereExtension/OpenTerminalHereExtension.xcodeproj">
    </FileRef>
    <FileRef
       location = "group:PoofExtension/PoofExtension.xcodeproj">

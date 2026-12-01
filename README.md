@@ -47,12 +47,14 @@ below rather than a generic template, and register it as policy rule P1 describe
 | FancyTextExtension | Turn text into searchable Unicode styles |
 | GitHubExtension | Repos, issues, and pull requests |
 | GiphyExtension | Search, preview, and paste GIFs from GIPHY |
+| MemeGeneratorExtension | Make memes from Memegen and Imgflip templates |
 | Messages2FAExtension | Find recent authentication codes from Apple Messages |
 | MusicExtension | Control Music, browse your library, and search Apple Music |
 | MyMindExtension | Search, browse, resolve, and save mymind objects |
 | NotesExtension | Apple Notes search |
 | NotionExtension | Notion pages and databases |
 | ObsidianExtension | Browse Obsidian vaults, folders, and notes |
+| OpenTerminalHereExtension | Open a file's folder, or a folder, in Terminal, Ghostty, iTerm2, Warp, WezTerm, kitty, or Alacritty |
 | PoofExtension | Find, paste, and manage Poof text snippets |
 | RemindersExtension | Search reminders and create them in specific lists |
 | SafariExtension | Safari bookmarks, reading list, tabs, and Last Download (Resolve by default, with file actions available) |
@@ -153,7 +155,7 @@ releases routine updates without the maintainer:
 1. **Plan** (no secrets). `scripts/auto-release plan` picks every extension whose source version is
    newer than the store's. One is released only when it is already in the store, has an XCTest
    target, the push changed no shared files, and since the annotated tag of the store's version
-   there is no `scripts/extension-risk` hit and no merged change that touched the extension
+   there is no `scripts/extension-risk` hit (test-target code isn't scanned) and no merged change that touched the extension
    together with anything outside it. Arena, Brew, GitHub, Notes, Notion and Things have no test
    target yet, so they always need a manual release. The rest are listed in the job summary as **needs manual release**:
    review them and run `make release TARGET=<Extension>` here as before.
@@ -267,15 +269,15 @@ its listing differs, `make ext-upload` and `make release` refresh the listing wi
 the package, and editing `STORE.md`, `CHANGELOG.md`, or `README.md` does not count as a source
 change for release-tag reuse. To backfill listings, commit the copy and run `make release-all`.
 
-Uploads require the selected extension, `.gitignore`, `Makefile`, `scripts/`, and `media/` to remain
-clean before and after packaging, including staged and untracked files. `release-all` applies that
-check across every extension and every tracked `Package.resolved`, after preparing all packages and
-again after all store preflights. A release also refuses an existing version tag that does not point
-to the captured release commit; a matching tag makes reruns safe. Packages use fixed timestamps and
-sorted ZIP entries, so rerunning from the same source produces the same bytes. Releases made before
-deterministic packaging are compared by their signed manifest and payload contents when their outer
-ZIP bytes differ; compiler-dependent packages may also reuse their immutable public bytes when the
-extension source still matches its annotated tag.
+Uploads require the selected extension, `.gitignore`, `Makefile`, `extension-schemes.txt`,
+`scripts/`, and `media/` to remain clean before and after packaging, including staged and untracked
+files. `release-all` applies that check across every extension and every tracked `Package.resolved`,
+after preparing all packages and again after all store preflights. A release also refuses an
+existing version tag that does not point to the captured release commit; a matching tag makes reruns
+safe. Packages use fixed timestamps and sorted ZIP entries, so rerunning from the same source
+produces the same bytes. Releases made before deterministic packaging are compared by their signed
+manifest and payload contents when their outer ZIP bytes differ; compiler-dependent packages may
+also reuse their immutable public bytes when the extension source still matches its annotated tag.
 
 The uploader sends private snapshots of the package and tracked listing media; media bytes
 come from the captured release commit rather than mutable worktree paths, and ignored `dist/store/`

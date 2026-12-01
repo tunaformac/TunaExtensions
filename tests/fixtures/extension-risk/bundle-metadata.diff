@@ -1,0 +1,17 @@
+diff --git a/AcmeExtension/AcmeClient.swift b/AcmeExtension/AcmeClient.swift
+index c7e0c3c..23cf5c3 100644
+--- a/AcmeExtension/AcmeClient.swift
++++ b/AcmeExtension/AcmeClient.swift
+@@ -8,4 +8,12 @@ struct AcmeClient {
+   func itemsURL() -> URL {
+     Self.baseURL.appending(path: "items")
+   }
++
++  static func appIdentifier(at path: String) -> String? {
++    Bundle(url: URL(fileURLWithPath: path))?.bundleIdentifier
++  }
++
++  static func appVersion(at path: String) -> String? {
++    Bundle(path: path)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
++  }
+ }

@@ -1,7 +1,6 @@
 ARCH := $(shell uname -m)
-# One scheme per extension project. GitHubExtension's target kept its
-# load-bearing TunaGitHub name; resolve-extension-scheme maps either spelling.
-EXTENSION_SCHEMES := ArenaExtension BrewExtension ChromeExtension CleanShotExtension CloudShareExtension FancyTextExtension TunaGitHub GiphyExtension Messages2FAExtension MusicExtension MyMindExtension NotesExtension NotionExtension ObsidianExtension PoofExtension RemindersExtension SafariExtension SpotifyExtension StrongboxExtension ThingsExtension TranslateExtension
+# One scheme per extension project, listed one per line in extension-schemes.txt.
+EXTENSION_SCHEMES := $(shell grep -v -e '^[[:space:]]*\#' -e '^[[:space:]]*$$' extension-schemes.txt)
 DESTINATION := generic/platform=macOS
 DEV_DESTINATION := platform=macOS,arch=$(ARCH)
 DERIVED_DATA := ./build/dd

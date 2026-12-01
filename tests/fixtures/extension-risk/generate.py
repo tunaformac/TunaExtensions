@@ -108,14 +108,75 @@ scenario("admission", [
     ("NewExtension/New.swift", new('import TunaKit\n\nenum New {\n  static let url = URL(string: "https://api.new.example.com")!\n}\n')),
     ("media/screenshots/new/1.svg", new('<svg xmlns="http://www.w3.org/2000/svg"/>\n')),
     ("TunaExtensions.xcworkspace/contents.xcworkspacedata", sub("   </FileRef>\n</Workspace>", "   </FileRef>\n   <FileRef\n      location = \"group:NewExtension/New.xcodeproj\">\n   </FileRef>\n</Workspace>")),
-    ("Makefile", sub("AcmeExtension OtherExtension", "AcmeExtension NewExtension OtherExtension")),
+    ("extension-schemes.txt", sub("AcmeExtension\n", "AcmeExtension\nNewExtension\n")),
     ("README.md", sub("| OtherExtension |", "| NewExtension | New things |\n| OtherExtension |")),
 ])
 scenario("admission-overreach", [
     ("NewExtension/New.xcodeproj/project.pbxproj", new(open(os.path.join(base, "AcmeExtension/Acme.xcodeproj/project.pbxproj")).read().replace("acme", "new").replace("AcmeExtensionTests", "NewExtensionTests"))),
     ("NewExtension/Info.plist", new(open(os.path.join(base, "AcmeExtension/Info.plist")).read().replace("AcmeExtension", "NewExtension"))),
-    ("Makefile", sub("AcmeExtension OtherExtension", "NewExtension OtherExtension")),
+    ("extension-schemes.txt", sub("AcmeExtension\n", "NewExtension\n")),
     ("README.md", sub("| Acme items |", "| Acme items, renamed |")),
     ("scripts/release.sh", sub("#!/bin/sh\n", "#!/bin/sh\necho new\n")),
+])
+# Test code: whatever the project builds only in its test target, whatever the file is called.
+test_file = "AcmeExtension/AcmeExtensionTests.swift"
+test_cleanup = sub("\n}\n", """
+
+  func testInstalledAppIdentifier() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let contents = folder.appending(path: "Fake.app/Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    try Data().write(to: contents.appendingPathComponent("Info.plist"))
+    XCTAssertNil(Bundle(url: folder.appending(path: "Fake.app"))?.bundleIdentifier)
+  }
+}
+""")
+scenario("test-only", [bump, (test_file, test_cleanup)])
+scenario("test-file-shipped", [
+    (test_file, test_cleanup),
+    ("AcmeExtension/Acme.xcodeproj/project.pbxproj", sub("\t\t\t\tB3 /* AcmeTestData.swift in Sources */,\n", "\t\t\t\tB3 /* AcmeTestData.swift in Sources */,\n\t\t\t\tB4 /* AcmeExtensionTests.swift in Sources */,\n")),
+])
+scenario("test-named-shipping", [
+    ("AcmeExtension/AcmeTestData.swift", sub("\n}\n", """
+
+  static func reset(_ folder: URL) throws {
+    try FileManager.default.removeItem(at: folder.appendingPathComponent("Info.plist"))
+  }
+}
+""")),
+])
+scenario("destructive-api", [
+    ("AcmeExtension/AcmeActions.swift", sub("\n}\n", """
+
+  static func forget(_ cache: URL) {
+    try? FileManager.default.removeItem(at: cache)
+  }
+}
+""")),
+])
+# Reading a bundle's Info.plist isn't loading its code.
+scenario("bundle-metadata", [
+    ("AcmeExtension/AcmeClient.swift", sub("\n}\n", """
+
+  static func appIdentifier(at path: String) -> String? {
+    Bundle(url: URL(fileURLWithPath: path))?.bundleIdentifier
+  }
+
+  static func appVersion(at path: String) -> String? {
+    Bundle(path: path)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+  }
+}
+""")),
+])
+scenario("bundle-load", [
+    ("AcmeExtension/AcmeClient.swift", sub("\n}\n", """
+
+  static func plugIn(at url: URL) -> AnyClass? {
+    guard let bundle = Bundle(url: url), bundle.load() else { return nil }
+    return bundle.principalClass
+  }
+}
+""")),
 ])
 print("ok")

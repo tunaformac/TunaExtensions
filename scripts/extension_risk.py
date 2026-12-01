@@ -26,7 +26,13 @@ Two kinds of finding:
 
 The content rules are best effort and deliberately loose: a false positive costs the maintainer a
 look, a miss ships unreviewed code under the store key. Markdown and images are not scanned (but a
-new `warnings:` entry in STORE.md is). Tests are scanned like any other file.
+new `warnings:` entry in STORE.md is).
+
+Test code is not scanned by the content rules: it isn't packaged. A file is test code when the
+extension's project.pbxproj builds or bundles it only in a unit- or UI-test target, never because of
+its name. Each side of the range uses its own project, so a file that moves from the test target
+into the extension counts in full. Path rules (entitlements, binaries) and the pbxproj rules still
+apply to everything.
 """
 
 from __future__ import annotations
@@ -260,12 +266,14 @@ RULES: list[Rule] = [
         "more filesystem or defaults access outside the extension's own storage",
     ),
     # -- processes and dynamic code ----------------------------------------------------------
+    # Creating a Bundle only reads its Info.plist (bundleIdentifier, infoDictionary); loading its
+    # code takes load(), loadAndReturnError, principalClass or classNamed, so those are the tokens.
     _apis(
         "process", "process-api", "more",
         ["Process(", "CLIProcessRunner", "CLIProcessRequest", "executableURL", "launchPath",
          "posix_spawn", "NSTask", "system(", "popen(", "dlopen", "dlsym", "NSClassFromString",
-         "perform(Selector", "NSSelectorFromString", "@_silgen_name", "Bundle(path:", "Bundle(url:",
-         ".load()", "loadAndReturnError"],
+         "perform(Selector", "NSSelectorFromString", "@_silgen_name", ".load()", "loadAndReturnError",
+         ".principalClass", ".classNamed("],
         "more process launches or dynamic code loading",
     ),
     Rule(
@@ -576,6 +584,154 @@ def read_extension(repo: str, rev: str, directory: str) -> Extension:
     return extension
 
 
+# --------------------------------------------------------------------------------------------
+# Test code
+# --------------------------------------------------------------------------------------------
+
+TEST_PRODUCT_TYPES = ("com.apple.product-type.bundle.unit-test", "com.apple.product-type.bundle.ui-testing")
+_PLIST_TOKEN = re.compile(
+    r'\s+|/\*.*?\*/|//[^\n]*|"((?:[^"\\]|\\.)*)"|([^\s{}()=;,"/]+|/(?![*/]))+|([{}()=;,])', re.DOTALL
+)
+
+
+def parse_pbxproj(text: str) -> dict:
+    """The old-style (OpenStep) property list of a project.pbxproj, as dicts, lists and strings."""
+    tokens = []
+    for match in _PLIST_TOKEN.finditer(text):
+        if match.group(1) is not None:
+            tokens.append(("s", match.group(1).replace('\\"', '"').replace("\\\\", "\\")))
+        elif match.group(3):
+            tokens.append(("p", match.group(3)))
+        elif match.group(0).strip() and not match.group(0).startswith(("/*", "//")):
+            tokens.append(("s", match.group(0)))
+    position = 0
+
+    def value():
+        nonlocal position
+        kind, token = tokens[position]
+        position += 1
+        if kind == "s":
+            return token
+        if token == "{":
+            result = {}
+            while tokens[position] != ("p", "}"):
+                key = value()
+                assert tokens[position] == ("p", "="), f"expected = after {key}"
+                position += 1
+                result[key] = value()
+                assert tokens[position] == ("p", ";"), f"expected ; after {key}"
+                position += 1
+            position += 1
+            return result
+        if token == "(":
+            result = []
+            while tokens[position] != ("p", ")"):
+                result.append(value())
+                if tokens[position] == ("p", ","):
+                    position += 1
+            position += 1
+            return result
+        raise ValueError(f"unexpected {token!r} in project.pbxproj")
+
+    return value()
+
+
+def test_only_files(pbxproj_path: str, text: str) -> set[str]:
+    """Repository paths (files, or folders as `dir/`) that only test targets build or bundle.
+
+    Test code is whatever the project's unit- or UI-test targets reference in their build phases
+    and no other target does; the file name doesn't matter (`AcmeTestData.swift` in the extension
+    target is shipping code). Files the project resolves outside its folder, or doesn't list in
+    any target, aren't test code. A project that doesn't parse has none."""
+    try:
+        root = parse_pbxproj(text)
+        objects = root["objects"]
+        project = objects[root["rootObject"]]
+    except (AssertionError, IndexError, KeyError, TypeError, ValueError):
+        return set()
+    project_dir = os.path.dirname(os.path.dirname(pbxproj_path))
+    parents = {}
+    for identifier, obj in objects.items():
+        if isinstance(obj, dict) and isinstance(obj.get("children"), list):
+            for child in obj["children"]:
+                parents.setdefault(child, identifier)
+
+    def resolve(identifier: str, depth: int = 0) -> "str | None":
+        obj = objects.get(identifier)
+        if not isinstance(obj, dict) or depth > 64:
+            return None
+        path = obj.get("path", "") if isinstance(obj.get("path", ""), str) else ""
+        tree = obj.get("sourceTree", "<group>")
+        if tree == "SOURCE_ROOT":
+            folder = os.path.join(project_dir, project.get("projectDirPath", "") or "")
+        elif tree == "<group>":
+            if identifier == project.get("mainGroup"):
+                folder = os.path.join(project_dir, project.get("projectDirPath", "") or "")
+            elif identifier in parents:
+                folder = resolve(parents[identifier], depth + 1)
+            else:
+                return None
+        else:
+            return None  # absolute, SDK, developer or build products paths aren't repository files
+        if folder is None:
+            return None
+        resolved = os.path.normpath(os.path.join(folder, path))
+        if resolved.startswith("..") or os.path.isabs(resolved):
+            return None
+        return resolved
+
+    def target_paths(target: dict) -> set[str]:
+        paths = set()
+        for phase_id in target.get("buildPhases", []):
+            for build_file_id in objects.get(phase_id, {}).get("files", []):
+                ref_id = objects.get(build_file_id, {}).get("fileRef")
+                ref = objects.get(ref_id)
+                if not isinstance(ref, dict):
+                    continue
+                members = ref.get("children", []) if ref.get("isa") == "PBXVariantGroup" else [ref_id]
+                for member in members:
+                    path = resolve(member)
+                    if path is None:
+                        continue
+                    kind = objects.get(member, {}).get("lastKnownFileType", "")
+                    paths.add(path + "/" if kind == "folder" or kind.startswith("folder.") else path)
+        return paths
+
+    test_paths, shipping_paths = set(), set()
+    for identifier in project.get("targets", []):
+        target = objects.get(identifier)
+        if not isinstance(target, dict):
+            continue
+        is_test = target.get("productType") in TEST_PRODUCT_TYPES
+        (test_paths if is_test else shipping_paths).update(target_paths(target))
+
+    def ships(path: str) -> bool:
+        # A shipping folder ships what's in it; a test folder that holds shipping files isn't test-only.
+        return any(
+            other == path or (other.endswith("/") and path.startswith(other))
+            or (path.endswith("/") and other.startswith(path))
+            for other in shipping_paths
+        )
+
+    return {path for path in test_paths if not ships(path)}
+
+
+def extension_test_files(repo: str, rev: str, directory: str) -> set[str]:
+    """test_only_files of every Xcode project in the extension folder at rev."""
+    paths = set()
+    for project in git(repo, "ls-tree", "-d", "--name-only", rev, f"{directory}/").splitlines():
+        if project.endswith(".xcodeproj"):
+            pbxproj = f"{project}/project.pbxproj"
+            text = read_file(repo, rev, pbxproj)
+            if text:
+                paths |= test_only_files(pbxproj, text)
+    return paths
+
+
+def is_test_file(path: str, test_files: set[str]) -> bool:
+    return path in test_files or any(f.endswith("/") and path.startswith(f) for f in test_files)
+
+
 MEDIA_SCREENSHOT_DIR = re.compile(r"^media/screenshots/([^/]+)/")
 MEDIA_ICON = re.compile(r"^media/icons/([^/]+)\.[A-Za-z0-9]+$")
 
@@ -721,10 +877,14 @@ def classify(repo: str, base: str, head: str, only: "Iterable[str] | None" = Non
             kind = "update"
         media = sorted(c.path for c in extension_changes if not c.path.startswith(directory + "/"))
         prefixes = [directory]
+        # Test code isn't packaged: each side drops the files its own project builds only for tests,
+        # so moving code from a test target into the extension still counts.
+        base_tests = extension_test_files(repo, effective_base, directory) if directory in base_dirs else set()
+        head_tests = extension_test_files(repo, head_sha, directory) if directory in head_dirs else set()
         hits = content_hits(
-            tree_files(repo, effective_base, prefixes),
-            tree_files(repo, head_sha, prefixes),
-            added_lines(repo, effective_base, head_sha, prefixes),
+            {p: t for p, t in tree_files(repo, effective_base, prefixes).items() if not is_test_file(p, base_tests)},
+            {p: t for p, t in tree_files(repo, head_sha, prefixes).items() if not is_test_file(p, head_tests)},
+            [a for a in added_lines(repo, effective_base, head_sha, prefixes) if not is_test_file(a[0], head_tests)],
         )
         for change in extension_changes:
             name = os.path.basename(change.path)
@@ -741,6 +901,7 @@ def classify(repo: str, base: str, head: str, only: "Iterable[str] | None" = Non
             "version_head": extension.version if directory in head_dirs else None,
             "files": sorted(c.path for c in extension_changes if c.path.startswith(directory + "/")),
             "media": media,
+            "test_files": sorted(c.path for c in extension_changes if is_test_file(c.path, head_tests)),
             "hits": hits,
             "clean_update": kind == "update" and not hits,
         })
@@ -777,6 +938,7 @@ def _path_hit(rule: str, category: str, change: Change, message: str) -> dict:
 
 CI_PATHS = (".github/", "scripts/", "tests/")
 WORKSPACE = "TunaExtensions.xcworkspace/contents.xcworkspacedata"
+SCHEME_LIST = "extension-schemes.txt"
 FLAG_REASONS = {
     "ci": "something CI executes",
     "shared": "outside every extension and its own media",
@@ -790,12 +952,12 @@ def path_patch(repo: str, base: str, head: str, path: str) -> str:
 
 def shared_flag(path: str, patch: str, admitted: "Iterable[str]") -> str:
     """`reg`, `ci` or `shared`, as scripts/review-queue flags paths outside an extension:
-    `reg` is only the P1 registration of extensions this range adds (Makefile scheme list,
+    `reg` is only the P1 registration of extensions this range adds (extension-schemes.txt line,
     workspace FileRef, README table row), expected at admission and not a risk; `ci` is
     anything CI executes; `shared` is the rest."""
     if is_registration(path, patch, admitted):
         return "reg"
-    if path == "Makefile" or path.startswith(CI_PATHS):
+    if path in ("Makefile", SCHEME_LIST) or path.startswith(CI_PATHS):
         return "ci"
     return "shared"
 
@@ -807,14 +969,10 @@ def is_registration(path: str, patch: str, admitted: "Iterable[str]") -> bool:
         return False
     added = [l[1:] for l in body if l[0] == "+"]
     removed = [l[1:] for l in body if l[0] == "-"]
-    if path == "Makefile":
-        # Every scheme name the line adds must be a new extension (or its TunaX scheme).
-        if not all(re.match(r"^EXTENSION_SCHEMES\s*:?=", l) for l in added + removed):
-            return False
-        before = {w for l in removed for w in l.split("=", 1)[1].split()}
-        after = {w for l in added for w in l.split("=", 1)[1].split()}
+    if path == SCHEME_LIST:
+        # Every line added or removed is a new extension's scheme (or its TunaX scheme).
         allowed = admitted | {"Tuna" + d[: -len("Extension")] for d in admitted if d.endswith("Extension")}
-        return before <= after and after - before <= allowed
+        return all(l.strip() in allowed for l in added + removed)
     if path == WORKSPACE:
         if removed:
             return False
@@ -847,6 +1005,8 @@ def summary_text(report: dict) -> str:
         lines.append(f"\n{ext['dir']}{version}: {verdict}")
         if ext["media"]:
             lines.append(f"  own media: {len(ext['media'])} file(s)")
+        if ext.get("test_files"):
+            lines.append(f"  test code (not packaged, content rules skipped): {len(ext['test_files'])} file(s)")
         for hit in ext["hits"]:
             counts = ""
             if hit["base_count"] is not None and hit["base_count"]:
