@@ -311,20 +311,10 @@ struct HueBridgeManagerView: View {
     VStack(spacing: 0) {
       Form {
         Section {
-          LabeledContent("Name") {
-            TextField("Name", text: $model.name)
-              .labelsHidden()
-              .textFieldStyle(.roundedBorder)
-              .multilineTextAlignment(.leading)
-          }
-          LabeledContent("Address") {
-            HStack {
-              TextField("Address", text: $model.address)
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.leading)
-              Button("Test Connection", action: model.testConnection)
-            }
+          field("Name", text: $model.name)
+          VStack(alignment: .trailing) {
+            field("Address", text: $model.address)
+            Button("Test Connection", action: model.testConnection)
           }
           LabeledContent("Bridge ID") {
             Text(row.fieldValue(for: HueConnections.bridgeIDField))
@@ -358,6 +348,21 @@ struct HueBridgeManagerView: View {
       .frame(height: Self.barHeight)
     }
   }
+
+  /// An editable row whose label has a fixed width, so the fields line up.
+  private func field(_ label: String, text: Binding<String>) -> some View {
+    LabeledContent {
+      TextField(label, text: text)
+        .labelsHidden()
+        .textFieldStyle(.roundedBorder)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity)
+    } label: {
+      Text(label).frame(width: Self.labelWidth, alignment: .leading)
+    }
+  }
+
+  private static let labelWidth: CGFloat = 72
 
   /// Shared height so the sidebar and detail bottom bars line up.
   private static let barHeight: CGFloat = 52
