@@ -36,10 +36,13 @@ final class HueBridgeWindow: NSObject, NSWindowDelegate {
     model = HueBridgeManagerModel()
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 680, height: 380),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+      backing: .buffered, defer: false
     )
     super.init()
     window.title = "Hue Bridges"
+    // Let the sidebar material run up under the title bar, as in system settings windows.
+    window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.contentMinSize = NSSize(width: 600, height: 320)
     // Join whichever Space the user is on when the command runs again.
@@ -206,6 +209,7 @@ struct HueBridgeManagerView: View {
           .padding(.vertical, 3)
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .accessibilityLabel("Saved Hue bridges")
 
         Divider()
@@ -223,8 +227,9 @@ struct HueBridgeManagerView: View {
       }
       .disabled(model.busy)
       .frame(width: 220)
+      .background(SidebarMaterial().ignoresSafeArea())
 
-      Divider()
+      Divider().ignoresSafeArea()
 
       Group {
         if let row = model.selected {
@@ -311,4 +316,17 @@ private struct StatusLine: View {
     .font(.callout)
     .accessibilityElement(children: .combine)
   }
+}
+
+/// The frosted sidebar material, extended under the transparent title bar.
+private struct SidebarMaterial: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.material = .sidebar
+    view.blendingMode = .behindWindow
+    view.state = .followsWindowActiveState
+    return view
+  }
+
+  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
