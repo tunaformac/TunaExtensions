@@ -255,10 +255,18 @@ struct HueBridgeManagerView: View {
     VStack(spacing: 0) {
       Form {
         Section {
-          TextField("Name", text: $model.name)
+          LabeledContent("Name") {
+            TextField("Name", text: $model.name)
+              .labelsHidden()
+              .textFieldStyle(.roundedBorder)
+              .multilineTextAlignment(.leading)
+          }
           LabeledContent("Address") {
             HStack {
-              TextField("Address", text: $model.address).labelsHidden()
+              TextField("Address", text: $model.address)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
               Button("Test Connection", action: model.testConnection)
             }
           }
