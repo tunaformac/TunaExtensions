@@ -16,7 +16,7 @@ final class HueActionTests: XCTestCase {
     let commands = try XCTUnwrap(declaration.catalogs.first { $0.id == "hue.bridge-commands" })
     let bridges = try XCTUnwrap(declaration.catalogs.first { $0.id == "hue.bridges" })
     XCTAssertEqual(groups.initialGlobalScope, .all)
-    XCTAssertEqual(commands.initialGlobalScope, .none)
+    XCTAssertEqual(commands.initialGlobalScope, .all)
     XCTAssertEqual(bridges.presentation, .browseRoot(contents: commands.id))
     XCTAssertEqual(hue.actionCatalogIdentifiers, ["hue.actions"])
     let groupRegistration = try XCTUnwrap(hue.registeredCatalogs.first)

@@ -16,12 +16,12 @@ public final class HueExtension: Extension {
       compatibility: ExtensionDeclarationCompatibility(minTuna: "0.113", minTunaKit: "1.23.0"),
       catalogs: [
         CatalogDeclaration(
-          id: "hue.groups", type: HueCatalog.self, name: "Hue Groups",
+          id: "hue.groups", type: HueCatalog.self, name: "Hue Rooms and Zones",
           presentation: .source, enabledByDefault: true, initialGlobalScope: .all
         ),
         CatalogDeclaration(
           id: Self.bridgeCommandsID, type: HueBridgeCommandsCatalog.self, name: "Hue Bridge Commands",
-          presentation: .source, enabledByDefault: true, initialGlobalScope: .none
+          presentation: .source, enabledByDefault: true, initialGlobalScope: .all
         ),
         CatalogDeclaration(
           id: "hue.bridges", type: HueBridgesBrowseCatalog.self, name: "Hue Bridges",
