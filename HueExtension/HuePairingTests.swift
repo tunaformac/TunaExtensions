@@ -81,6 +81,20 @@ final class HuePairingTests: XCTestCase {
     }
   }
 
+  func testSavedConnectionStatusCountsRoomsAndZones() {
+    func groups(rooms: Int, zones: Int) -> [HueGroup] {
+      (Array(repeating: HueGroupKind.room, count: rooms) + Array(repeating: .zone, count: zones)).map {
+        HueGroup(id: UUID(), name: "Group", kind: $0, lightID: UUID(), isOn: nil, isOffline: nil)
+      }
+    }
+    let text = HueBridgeManagerModel.reachableText(for:)
+    XCTAssertEqual(text(groups(rooms: 0, zones: 0)), "Reachable · no rooms or zones")
+    XCTAssertEqual(text(groups(rooms: 1, zones: 0)), "Reachable · 1 room")
+    XCTAssertEqual(text(groups(rooms: 3, zones: 0)), "Reachable · 3 rooms")
+    XCTAssertEqual(text(groups(rooms: 0, zones: 1)), "Reachable · 1 zone")
+    XCTAssertEqual(text(groups(rooms: 9, zones: 5)), "Reachable · 14 rooms and zones")
+  }
+
   @MainActor
   func testDuplicateBridgeIDsAndUnsafeOriginsDoNotBecomeTargets() {
     let field = HueConnections.bridgeIDField

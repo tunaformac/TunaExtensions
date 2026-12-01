@@ -88,6 +88,8 @@ final class HueBridgeManagerModel {
     }
   }
   private(set) var status: Status?
+  /// The result of checking the saved connection, separate from the action `status`.
+  private(set) var health: Status?
   private(set) var busy = false
   var confirmingRemoval = false
 
@@ -95,6 +97,7 @@ final class HueBridgeManagerModel {
   @ObservationIgnored var onAdd: @MainActor () async throws -> Void = {}
   @ObservationIgnored private var tested: HueConnections.TestedAddress?
   @ObservationIgnored private var work: Task<Void, Never>?
+  @ObservationIgnored private var healthCheck: Task<Void, Never>?
 
   var selected: ExtensionConnectionRecord? { rows.first { $0.id == selection } }
 
@@ -115,7 +118,7 @@ final class HueBridgeManagerModel {
     }
   }
 
-  func revert() { load() }
+  func revert() { loadFields() }
 
   /// Runs the same pairing flow as Add Hue Bridge, then selects the new bridge.
   func add() {
@@ -161,13 +164,66 @@ final class HueBridgeManagerModel {
     }
   }
 
-  func cancel() { work?.cancel() }
+  func cancel() {
+    work?.cancel()
+    healthCheck?.cancel()
+  }
 
+  /// Shows the selected bridge's saved values and checks its saved connection.
   private func load() {
+    loadFields()
+    checkHealth()
+  }
+
+  private func loadFields() {
     name = selected?.trimmedDisplayName ?? ""
     address = selected.map(HueConnections.host(of:)) ?? ""
     tested = nil
     status = nil
+  }
+
+  /// Checks the saved connection without locking the window; edits do not affect it.
+  private func checkHealth() {
+    healthCheck?.cancel()
+    guard let row = selected else {
+      health = nil
+      return
+    }
+    health = Status(kind: .progress, text: "Checking…")
+    healthCheck = Task { [weak self] in
+      let result: Status
+      do {
+        let snapshot = try await HueConnections.checkSaved(row)
+        result = Status(kind: .success, text: Self.reachableText(for: snapshot.groups))
+      } catch {
+        result = Status(kind: .failure, text: Self.unreachableText(for: error))
+      }
+      // A cancelled URLSession request throws URLError.cancelled, not CancellationError.
+      guard !Task.isCancelled, let self, selected == row else { return }
+      health = result
+    }
+  }
+
+  nonisolated static func reachableText(for groups: [HueGroup]) -> String {
+    let rooms = groups.filter { $0.kind == .room }.count
+    let zones = groups.count - rooms
+    let summary = switch (rooms, zones) {
+    case (0, 0): "no rooms or zones"
+    case (_, 0): rooms == 1 ? "1 room" : "\(rooms) rooms"
+    case (0, _): zones == 1 ? "1 zone" : "\(zones) zones"
+    default: "\(groups.count) rooms and zones"
+    }
+    return "Reachable · \(summary)"
+  }
+
+  private nonisolated static func unreachableText(for error: Error) -> String {
+    switch (error as? URLError)?.code {
+    case .timedOut?, .cannotFindHost?, .cannotConnectToHost?, .dnsLookupFailed?,
+         .networkConnectionLost?, .notConnectedToInternet?:
+      return "Not responding at this address."
+    default:
+      return error.localizedDescription
+    }
   }
 
   /// Runs one bridge operation while the list and fields are locked.
@@ -277,6 +333,12 @@ struct HueBridgeManagerView: View {
           }
         } footer: {
           if let status = model.status { StatusLine(status: status) }
+        }
+
+        if let health = model.health {
+          Section("Status") {
+            StatusLine(status: health)
+          }
         }
       }
       .formStyle(.grouped)

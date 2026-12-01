@@ -122,17 +122,29 @@ enum HueConnections {
   }
 
   static func testAddress(_ input: String, for row: ExtensionConnectionRecord) async throws -> TestedAddress {
+    try await connect(input, for: row).tested
+  }
+
+  /// Reads the groups of a saved bridge at its saved address, with its saved key and
+  /// pinned Bridge ID. Unlike `use(_:operation:)`, it never falls back to discovery.
+  static func checkSaved(_ row: ExtensionConnectionRecord) async throws -> HueGroupSnapshot {
+    try await connect(row.trimmedBaseURLString, for: row).groups
+  }
+
+  private static func connect(
+    _ input: String, for row: ExtensionConnectionRecord
+  ) async throws -> (tested: TestedAddress, groups: HueGroupSnapshot) {
     let pin = try verifiedPin(for: row, among: currentRows(containing: row))
     let host = try address(from: input)
     guard let key = key(for: row) else {
       throw HueError.configuration("The bridge has no saved application key.")
     }
     let client = try HueBridge(address: host, id: pin.bridgeID, key: key)
-    _ = try await client.groups()
+    let groups = try await client.groups()
     try Task.checkCancellation()
     let currentPin = try verifiedPin(for: row, among: currentRows(containing: row))
     guard currentPin.generation == pin.generation, self.key(for: row) == key else { throw changedConnection }
-    return TestedAddress(host: host, key: key, generation: pin.generation, row: row)
+    return (TestedAddress(host: host, key: key, generation: pin.generation, row: row), groups)
   }
 
   static func update(
