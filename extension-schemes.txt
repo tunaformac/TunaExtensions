@@ -27,3 +27,4 @@ SpotifyExtension
 StrongboxExtension
 ThingsExtension
 TranslateExtension
+VikunjaExtension

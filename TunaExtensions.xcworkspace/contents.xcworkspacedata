@@ -73,4 +73,7 @@
    <FileRef
       location = "group:TranslateExtension/TranslateExtension.xcodeproj">
    </FileRef>
+   <FileRef
+      location = "group:VikunjaExtension/VikunjaExtension.xcodeproj">
+   </FileRef>
 </Workspace>
