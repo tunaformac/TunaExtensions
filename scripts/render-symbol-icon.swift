@@ -3,7 +3,7 @@
 // Avoid Apple-restricted SF Symbols (those referencing Apple products or services such as iCloud,
 // Apple Pay, or AirPods; see docs/extension-policy.md P12).
 // usage: swift scripts/render-symbol-icon.swift <symbol> <hex> <regular|medium|semibold|bold> <glyph-height> <out.png>
-// CloudShareExtension/icon.png: icloud.and.arrow.up.fill 5E5CE6 semibold 580
+// CloudShareExtension/icon.png: square.and.arrow.up.fill 5E5CE6 semibold 580
 import AppKit
 import QuartzCore
 let a = CommandLine.arguments
