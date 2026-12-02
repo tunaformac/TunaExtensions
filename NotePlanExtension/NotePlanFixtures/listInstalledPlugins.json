@@ -1,0 +1,85 @@
+[
+ {
+  "releaseStatus": "",
+  "name": "📅 Date Automations",
+  "description": "Helping you move faster with dates and times",
+  "icon": "",
+  "id": "dwertheimer.DateAutomations",
+  "commands": [
+   {
+    "description": "Create link to today's Calendar Note at cursor (e.g. [[2022-04-16]])",
+    "name": "ldn",
+    "jsFunction": "insertCalendarNoteLink",
+    "hidden": false
+   },
+   {
+    "hidden": false,
+    "name": "date",
+    "description": "Insert date (without time) at cursor (uses your locale setting), e.g. Saturday, April 16, 2022 (or shorter)",
+    "jsFunction": "insertDate"
+   },
+   {
+    "description": "Insert date+time (in ISO format, GMT) at cursor, e.g. 2022-04-16T17:28:14.662Z",
+    "hidden": false,
+    "name": "iso",
+    "jsFunction": "insertISODate"
+   },
+   {
+    "hidden": true,
+    "name": "date8601",
+    "description": "Inserts current date in 8601 format",
+    "jsFunction": "get8601String"
+   }
+  ],
+  "isEnabled": true,
+  "author": "David Wertheimer",
+  "version": "1.3.3",
+  "hidden": false
+ },
+ {
+  "id": "np.MeetingNotes",
+  "version": "2.1.3",
+  "hidden": true,
+  "author": "NotePlan",
+  "icon": "",
+  "name": "✍️ Meeting Notes",
+  "isEnabled": true,
+  "description": "Create Meeting Notes from events using templates.",
+  "commands": [
+   {
+    "jsFunction": "newMeetingNote",
+    "name": "newMeetingNote",
+    "description": "Create a meeting note by choosing an event and a template.",
+    "hidden": false
+   },
+   {
+    "name": "newMeetingNoteFromEventID",
+    "hidden": true,
+    "jsFunction": "newMeetingNoteFromID",
+    "description": "Create a meeting note for a passed EventID."
+   }
+  ],
+  "releaseStatus": ""
+ },
+ {
+  "id": "np.htmltest2",
+  "description": "HTML Test Pure",
+  "commands": [
+   {
+    "description": "HTML Test Pure",
+    "name": "HTML Test Pure",
+    "hidden": false,
+    "jsFunction": "__html_view__"
+   }
+  ],
+  "isEnabled": true,
+  "pluginType": "html",
+  "iconColor": "green-500",
+  "hidden": false,
+  "name": "HTML Test Pure",
+  "version": "1.0.0",
+  "icon": "puzzle-piece",
+  "author": "Test",
+  "releaseStatus": ""
+ }
+]

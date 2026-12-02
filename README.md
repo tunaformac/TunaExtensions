@@ -53,6 +53,7 @@ below rather than a generic template, and register it as policy rule P1 describe
 | MusicExtension | Control Music, browse your library, and search Apple Music |
 | MyMindExtension | Search, browse, resolve, and save mymind objects |
 | NotesExtension | Apple Notes search |
+| NotePlanExtension | Open NotePlan notes, folders, and calendar notes, and capture text |
 | NotionExtension | Notion pages and databases |
 | ObsidianExtension | Browse Obsidian vaults, folders, and notes |
 | OpenTerminalHereExtension | Open a file's folder, or a folder, in Terminal, Ghostty, iTerm2, Warp, WezTerm, kitty, or Alacritty |
