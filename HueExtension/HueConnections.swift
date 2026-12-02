@@ -454,11 +454,28 @@ extension HueConnections {
     var remaining = bridges
     for (storedID, bridge) in bridges.sorted(by: { $0.key < $1.key }) {
       let id = bridge.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-      if legacy.records().contains(where: { bridgeID(for: $0) == id }) {
-        // Already connected, by an earlier run or by the user: keep that connection.
+      // Reuse the legacy generation to recognize our own row if a previous save was interrupted.
+      let migratedID = "hue-legacy-\(bridge.generation.uuidString.lowercased())"
+      let matches = legacy.records().filter { bridgeID(for: $0) == id }
+      // Settings may have added a second row. Keep the legacy copy until the duplicate is resolved.
+      guard matches.count <= 1 else { continue }
+      let existing = matches.first
+      if let existing, existing.id != migratedID {
+        // A connection created separately takes precedence.
         if removeLegacyKey(storedID, from: legacy) { remaining.removeValue(forKey: storedID) }
         continue
       }
+      let existingKey = existing.flatMap(legacy.accessToken)
+      if let existing, let pin = pins(in: legacy.defaults, key: legacy.pinsKey)[existing.id],
+         pin.createdAt == existing.createdAt, pin.bridgeID == id {
+        // A pinned row may have been edited since migration. Only retry legacy cleanup.
+        if existingKey?.isEmpty == false, removeLegacyKey(storedID, from: legacy) {
+          remaining.removeValue(forKey: storedID)
+        }
+        continue
+      }
+      // TunaKit cannot distinguish a missing key from an unreadable one for an existing row.
+      if existing != nil, existingKey == nil { continue }
       guard let key = legacy.readKey(storedID).value?.trimmingCharacters(in: .whitespacesAndNewlines),
             !key.isEmpty else {
         migrationLogger.error("No readable 0.1 application key for Hue bridge \(id, privacy: .private)")
@@ -469,14 +486,15 @@ extension HueConnections {
       let name = bridge.name.trimmingCharacters(in: .whitespacesAndNewlines)
       // 0.1 only saved hosts that `address(from:)` accepts. Should one not parse, keep it as
       // typed so the connection reports an invalid address that can be fixed in Settings.
-      var row = ExtensionConnectionRecord(
+      var row = existing ?? ExtensionConnectionRecord(
+        id: migratedID,
         providerIdentifier: providerIdentifier,
         displayName: name.isEmpty ? "Hue Bridge \(id.uppercased())" : name,
         baseURLString: "https://\((try? self.address(from: address)) ?? address)"
       )
       row.fieldValues[bridgeIDField.key] = id
       do {
-        try legacy.save(row, key)
+        if existing == nil { try legacy.save(row, key) }
         let rows = legacy.records()
         guard let saved = rows.first(where: { $0.id == row.id }), legacy.accessToken(saved) == key else {
           throw HueError.configuration("Could not read back the migrated Hue connection.")

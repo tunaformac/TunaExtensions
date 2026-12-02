@@ -263,6 +263,61 @@ final class HueLegacyMigrationTests: XCTestCase {
   }
 
   @MainActor
+  func testRetriesMigrationWhenTheSavedConnectionKeyWasUnreadable() throws {
+    let fixture = try MigrationFixture()
+    fixture.seedLegacy()
+    fixture.unreadableBridgeIDs = [Self.bridgeA]
+
+    HueConnections.migrateLegacyBridges(fixture.storage)
+
+    let saved = try XCTUnwrap(fixture.row(for: Self.bridgeA))
+    XCTAssertNil(fixture.pins[saved.id])
+    XCTAssertEqual(fixture.keychain[Self.bridgeA], "key-a")
+
+    fixture.tokens[saved.id] = "replacement-key"
+    HueConnections.migrateLegacyBridges(fixture.storage)
+    XCTAssertEqual(fixture.tokens[saved.id], "replacement-key")
+    XCTAssertEqual(fixture.keychain[Self.bridgeA], "key-a")
+
+    fixture.unreadableBridgeIDs = []
+    HueConnections.migrateLegacyBridges(fixture.storage)
+    XCTAssertEqual(fixture.tokens[saved.id], "replacement-key")
+    XCTAssertEqual(fixture.keychain[Self.bridgeA], "key-a")
+    XCTAssertNil(fixture.pins[saved.id])
+
+    fixture.tokens[saved.id] = "key-a"
+    HueConnections.migrateLegacyBridges(fixture.storage)
+
+    XCTAssertEqual(fixture.row(for: Self.bridgeA)?.id, saved.id)
+    XCTAssertEqual(fixture.pins[saved.id]?.bridgeID, Self.bridgeA)
+    XCTAssertNil(fixture.keychain[Self.bridgeA])
+    XCTAssertNil(fixture.defaults.object(forKey: fixture.storage.bridgesKey))
+  }
+
+  @MainActor
+  func testCleanupRetryDoesNotOverwriteAnUnreadableReplacementKey() throws {
+    let fixture = try MigrationFixture()
+    fixture.seedLegacy()
+    fixture.keychainDeleteFails = true
+    HueConnections.migrateLegacyBridges(fixture.storage)
+
+    let saved = try XCTUnwrap(fixture.row(for: Self.bridgeA))
+    fixture.tokens[saved.id] = "replacement-key"
+    fixture.unreadableBridgeIDs = [Self.bridgeA]
+    fixture.keychainDeleteFails = false
+    HueConnections.migrateLegacyBridges(fixture.storage)
+
+    XCTAssertEqual(fixture.tokens[saved.id], "replacement-key")
+    XCTAssertEqual(fixture.keychain[Self.bridgeA], "key-a")
+
+    fixture.unreadableBridgeIDs = []
+    HueConnections.migrateLegacyBridges(fixture.storage)
+
+    XCTAssertEqual(fixture.tokens[saved.id], "replacement-key")
+    XCTAssertNil(fixture.keychain[Self.bridgeA])
+  }
+
+  @MainActor
   func testFailedKeychainDeleteKeepsLegacyRecordUntilRetryRemovesIt() throws {
     let fixture = try MigrationFixture()
     fixture.seedLegacy()
@@ -309,6 +364,7 @@ final class HueLegacyMigrationTests: XCTestCase {
     var rows: [ExtensionConnectionRecord] = []
     var tokens: [String: String] = [:]
     var failingBridgeIDs: Set<String> = []
+    var unreadableBridgeIDs: Set<String> = []
     var keychainDeleteFails = false
     private(set) var keychainReads = 0
     private(set) var saves = 0
@@ -342,7 +398,9 @@ final class HueLegacyMigrationTests: XCTestCase {
           rows.append(row)
           tokens[row.id] = token
         },
-        accessToken: { [unowned self] in tokens[$0.id] }
+        accessToken: { [unowned self] row in
+          unreadableBridgeIDs.contains(row.fieldValue(for: HueConnections.bridgeIDField)) ? nil : tokens[row.id]
+        }
       )
     }
 
