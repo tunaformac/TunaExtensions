@@ -27,7 +27,7 @@ Install **Hue Control** from the Tuna Store. You’ll need macOS 15 or later, Tu
 
 ## Manage bridges
 
-- Find **Add Hue Bridge**, **Manage Hue Bridges**, and **Verify Hue Bridge** in Tuna search when available. To keep them inside **Hue Bridges**, set **In global search** to **None** for **Hue Bridges** in Tuna’s Sources settings.
+- Find **Add Hue Bridge**, **Manage Hue Bridges**, and **Verify Hue Bridge** in Tuna search when available. You can also search for **Hue Bridges** and press **Right Arrow** to browse the available commands. Use **In global search** in Tuna’s Sources settings to choose **All** or keep the commands inside **Hue Bridges** with **None**.
 - Run **Manage Hue Bridges** to open the Hue Bridges window, where you can rename or remove a bridge, or to change its address. **Test Connection** checks the entered address directly. Both the Hue Bridges window and **Tuna Settings → Sources → Hue Control → Connections** use the same saved connections.
 - To use an existing application key, choose **Add Bridge** in Connections. Enter the bridge address, full Bridge ID, and key, then browse **Hue Bridges**, run **Verify Hue Bridge**, and confirm the bridge shown.
 - If a room or zone appears offline, select it and choose **Check Connection** to check whether its lights are reachable again.

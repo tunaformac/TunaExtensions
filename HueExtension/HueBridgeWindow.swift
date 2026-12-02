@@ -29,6 +29,7 @@ final class HueBridgeWindow: NSObject, NSWindowDelegate {
     // previous app. Order the window front again once that dismissal has run.
     Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(200))
+      guard open === controller else { return }
       controller.bringToFront()
     }
   }
@@ -334,10 +335,13 @@ struct HueBridgeManagerView: View {
         if let row = model.selected {
           detail(for: row)
         } else {
-          ContentUnavailableView(
-            "No Hue Bridges", systemImage: "lightbulb.slash",
-            description: Text("Click Add Bridge… to connect one.")
-          )
+          VStack {
+            ContentUnavailableView(
+              "No Hue Bridges", systemImage: "lightbulb.slash",
+              description: Text("Click Add Bridge… to connect one.")
+            )
+            if let status = model.status { StatusLine(status: status).padding() }
+          }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
