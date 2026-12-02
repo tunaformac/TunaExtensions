@@ -8,8 +8,6 @@ Find any NotePlan note or folder by title and open it with **Open in NotePlan**,
 
 Select or type some text and run **Add to Today in NotePlan**, **Add Task to Today in NotePlan**, **Append to NotePlan Note...**, **Create NotePlan Note**, or **Search NotePlan**. Select a note and run **Append Text...** to add a line to it.
 
-Search the commands of your NotePlan plugins and run them with **Run in NotePlan**.
+Browse **NotePlan Plugin Commands** to run the commands of your NotePlan plugins with **Run in NotePlan**. They run plugin code in NotePlan, so they stay out of global search until you add them in Settings › Sources › NotePlan.
 
-Select NotePlan in Tuna and browse it to see your notes and plugin commands, or to search, create a note, or add to today.
-
-You need NotePlan installed. Tuna asks NotePlan for the list of notes, so macOS asks you once to let Tuna control NotePlan. NotePlan has to be running for the list to refresh; the last list stays searchable while it is not.
+You need NotePlan 3.20.2 or later. Tuna asks NotePlan for the list of notes, so macOS asks you once to let Tuna control NotePlan. Tuna never starts NotePlan to do this: the lists load when NotePlan launches and refresh each time you leave it, and the last lists stay searchable while NotePlan is closed. Tuna keeps note titles, paths and plugin command names on your Mac, never note content.

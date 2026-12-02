@@ -7,19 +7,37 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1F39DD60C031EECBB344E4F7 /* NotePlanExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FB1752F2F040A018F5639D /* NotePlanExtensionTests.swift */; };
+		E804CD05C4F99A4A434662E8 /* TunaNotePlan.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C55E4D49AE8C6D91F3D23059 /* TunaNotePlan.framework */; };
+		01A6007F3106FB8375078CEE /* NotePlanFixtures in Resources */ = {isa = PBXBuildFile; fileRef = 5655D002F59B97F3C7743C1C /* NotePlanFixtures */; };
 		BD3AFC586C828A23E2EF7448 /* NotePlanCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16E9EC2141C6DE4AF1CE363 /* NotePlanCatalog.swift */; };
 		B181346D5CC625D2AE32AE54 /* NotePlanItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 302580A1464B54DF3A552791 /* NotePlanItems.swift */; };
 		5E48CC32B24186F0E3471C7B /* NotePlanProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FC512ED537EA3380C424616 /* NotePlanProvider.swift */; };
 		934C8C4EAAA90F23FF15BBF2 /* NotePlanPlugins.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBD64763BE09606641AFE74E /* NotePlanPlugins.swift */; };
+		8E62AF1ADF41132837044535 /* NotePlanRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF21443AB0B2642614E7D8F /* NotePlanRefresh.swift */; };
 		B345B4897C93781FF030FF23 /* NotePlanExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3715815B500C8231F0E3E9 /* NotePlanExtension.swift */; };
 		712E4DCE2337151C1A031365 /* NotePlanActionsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10AC2C698F7B58AAF9EE902F /* NotePlanActionsCatalog.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		7467D54D7B38298B64300D7B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EF664506B06D379A710879A8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB84C928090B1B08E161E33C;
+			remoteInfo = NotePlanExtension;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		59FB1752F2F040A018F5639D /* NotePlanExtensionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanExtensionTests.swift; sourceTree = "<group>"; };
+		2BDE006E108CD6AD08EBEF05 /* NotePlanExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NotePlanExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5655D002F59B97F3C7743C1C /* NotePlanFixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = NotePlanFixtures; sourceTree = "<group>"; };
 		A70019A0BB8F09A6339F94A1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		302580A1464B54DF3A552791 /* NotePlanItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanItems.swift; sourceTree = "<group>"; };
 		6FC512ED537EA3380C424616 /* NotePlanProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanProvider.swift; sourceTree = "<group>"; };
 		CBD64763BE09606641AFE74E /* NotePlanPlugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanPlugins.swift; sourceTree = "<group>"; };
+		7AF21443AB0B2642614E7D8F /* NotePlanRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanRefresh.swift; sourceTree = "<group>"; };
 		7E3715815B500C8231F0E3E9 /* NotePlanExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanExtension.swift; sourceTree = "<group>"; };
 		C16E9EC2141C6DE4AF1CE363 /* NotePlanCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanCatalog.swift; sourceTree = "<group>"; };
 		10AC2C698F7B58AAF9EE902F /* NotePlanActionsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotePlanActionsCatalog.swift; sourceTree = "<group>"; };
@@ -27,6 +45,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		BFDB2BF81E0BE3583B5F8753 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (E804CD05C4F99A4A434662E8 /* TunaNotePlan.framework in Frameworks */); runOnlyForDeploymentPostprocessing = 0; };
 		B36911EDA29A1EF3D70D5E90 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -46,6 +65,7 @@
 				302580A1464B54DF3A552791 /* NotePlanItems.swift */,
 				6FC512ED537EA3380C424616 /* NotePlanProvider.swift */,
 				CBD64763BE09606641AFE74E /* NotePlanPlugins.swift */,
+				7AF21443AB0B2642614E7D8F /* NotePlanRefresh.swift */,
 				A70019A0BB8F09A6339F94A1 /* Info.plist */,
 			);
 			path = .;
@@ -55,6 +75,7 @@
 			isa = PBXGroup;
 			children = (
 				C55E4D49AE8C6D91F3D23059 /* TunaNotePlan.framework */,
+				2BDE006E108CD6AD08EBEF05 /* NotePlanExtensionTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -62,6 +83,8 @@
 		390A24248F3C8BAD92514B16 = {
 			isa = PBXGroup;
 			children = (
+				59FB1752F2F040A018F5639D /* NotePlanExtensionTests.swift */,
+				5655D002F59B97F3C7743C1C /* NotePlanFixtures */,
 				8D9D32723B02AC89296F0A2E /* . */,
 				AB73D46814494C0E1B4C203B /* Products */,
 			);
@@ -89,6 +112,22 @@
 			productName = TunaNotePlan;
 			productReference = C55E4D49AE8C6D91F3D23059 /* TunaNotePlan.framework */;
 			productType = "com.apple.product-type.framework";
+		};
+		4BC2CBFD9268E03B7871A5EB /* NotePlanExtensionTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0B832F9BEB8137B8CBC0196 /* Build configuration list for PBXNativeTarget "NotePlanExtensionTests" */;
+			buildPhases = (
+				32F46B5FA5BA5718AA25239A /* Sources */,
+				BFDB2BF81E0BE3583B5F8753 /* Frameworks */,
+				D3C2D852856195809C11A2B1 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (E5EE7AE43BEBA6B945BEBEC9 /* PBXTargetDependency */);
+			name = NotePlanExtensionTests;
+			packageProductDependencies = (9A3DD97F5AF0F560BD0DAC27 /* TunaKit */);
+			productName = NotePlanExtensionTests;
+			productReference = 2BDE006E108CD6AD08EBEF05 /* NotePlanExtensionTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -120,6 +159,7 @@
 			projectRoot = "";
 			targets = (
 				AB84C928090B1B08E161E33C /* NotePlanExtension */,
+				4BC2CBFD9268E03B7871A5EB /* NotePlanExtensionTests */,
 			);
 		};
 /* End PBXProject section */
@@ -132,6 +172,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D3C2D852856195809C11A2B1 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (01A6007F3106FB8375078CEE /* NotePlanFixtures in Resources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -145,10 +186,16 @@
 				B181346D5CC625D2AE32AE54 /* NotePlanItems.swift in Sources */,
 				5E48CC32B24186F0E3471C7B /* NotePlanProvider.swift in Sources */,
 				934C8C4EAAA90F23FF15BBF2 /* NotePlanPlugins.swift in Sources */,
+				8E62AF1ADF41132837044535 /* NotePlanRefresh.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		32F46B5FA5BA5718AA25239A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (1F39DD60C031EECBB344E4F7 /* NotePlanExtensionTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E5EE7AE43BEBA6B945BEBEC9 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = AB84C928090B1B08E161E33C /* NotePlanExtension */; targetProxy = 7467D54D7B38298B64300D7B /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		15958F54DA1E0392E2A7A227 /* Debug */ = {
@@ -169,6 +216,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_TESTABILITY = YES;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -220,6 +268,36 @@
 			};
 			name = Release;
 		};
+		706A83A0B239D8730D6F670E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.NotePlanExtensionTests;
+				PRODUCT_MODULE_NAME = NotePlanExtensionTests;
+				PRODUCT_NAME = NotePlanExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		CEE344383F2DC08348F95D19 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.NotePlanExtensionTests;
+				PRODUCT_MODULE_NAME = NotePlanExtensionTests;
+				PRODUCT_NAME = NotePlanExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -241,6 +319,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A0B832F9BEB8137B8CBC0196 /* Build configuration list for PBXNativeTarget "NotePlanExtensionTests" */ = {isa = XCConfigurationList; buildConfigurations = (706A83A0B239D8730D6F670E /* Debug */, CEE344383F2DC08348F95D19 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -260,6 +339,7 @@
 			package = 971C9BA4CA356BB270A7A6B2 /* XCRemoteSwiftPackageReference "TunaKit" */;
 			productName = TunaKit;
 		};
+		9A3DD97F5AF0F560BD0DAC27 /* TunaKit */ = {isa = XCSwiftPackageProductDependency; package = 971C9BA4CA356BB270A7A6B2 /* XCRemoteSwiftPackageReference "TunaKit" */; productName = TunaKit; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = EF664506B06D379A710879A8 /* Project object */;

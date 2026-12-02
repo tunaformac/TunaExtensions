@@ -1,0 +1,44 @@
+[
+ {
+  "folder": "@Trash",
+  "modifiedAt": "2026-11-24T20:33:33Z",
+  "title": "MT Craft One",
+  "filename": "@Trash/MT Craft One.md"
+ },
+ {
+  "folder": "",
+  "title": "Wide default",
+  "filename": "Wide default.txt",
+  "modifiedAt": "2026-11-23T22:40:34Z"
+ },
+ {
+  "filename": "20 - Resources/NotePlan Manual/folder-views-and-properties.txt",
+  "modifiedAt": "2024-05-26T07:00:00Z",
+  "folder": "20 - Resources/NotePlan Manual",
+  "title": "Properties & Folder Views (List or Kanban)"
+ },
+ {
+  "modifiedAt": "2026-11-23T13:35:46Z",
+  "title": "Vault Note",
+  "filename": "MD Vault Test/Sub/Vault Note.md",
+  "folder": "MD Vault Test/Sub"
+ },
+ {
+  "modifiedAt": "2026-11-17T20:22:14Z",
+  "title": "Emoji folder note 1",
+  "filename": "-✴️ ℹ️ ECC/🌀 1CC/1CC CE/Emoji folder note 1.txt",
+  "folder": "-✴️ ℹ️ ECC/🌀 1CC/1CC CE"
+ },
+ {
+  "folder": "@Templates",
+  "title": "☀️ Daily Note w/ Prompts",
+  "modifiedAt": "2026-11-10T20:27:05Z",
+  "filename": "@Templates/daily-note-w-prompts.md"
+ },
+ {
+  "title": "Meeting Notes",
+  "folder": "Work",
+  "filename": "Work/Meeting Notes.txt",
+  "modifiedAt": "2026-11-20T22:39:57Z"
+ }
+]

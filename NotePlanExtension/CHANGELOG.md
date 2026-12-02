@@ -1,9 +1,5 @@
 # NotePlan Extension Changelog
 
-## 0.2
+## 0.3
 
-- New source: NotePlan Plugin Commands. Search any command of your enabled NotePlan plugins and run it with Run in NotePlan.
-
-## 0.1
-
-- Initial release: search and open NotePlan notes, folders, and calendar notes; append text, add tasks to today, create notes, and search NotePlan. Requires Tuna 0.96 / TunaKit 1.22.0.
+- Initial release: search and open NotePlan notes, folders and calendar notes; append text, add tasks to today, create notes and search NotePlan; run the commands of your NotePlan plugins (opt-in for global search). The lists refresh when NotePlan launches and each time you leave it. Requires NotePlan 3.20.2, Tuna 0.96 / TunaKit 1.22.0.

@@ -24,20 +24,35 @@ struct NotePlanSnapshot: Codable, Equatable, Sendable {
 }
 
 enum NotePlanProviderError: LocalizedError, Equatable {
+  /// NotePlan isn't running and nothing was cached yet.
+  case notRunning
   case automationDenied
+  /// The NotePlan build is older than the one that added the scripting commands.
+  case outdatedNotePlan
+  case timedOut
   case failed(String)
 
   var title: String {
     switch self {
+    case .notRunning: return "Open NotePlan to load your notes"
     case .automationDenied: return "Allow Tuna to control NotePlan"
-    case .failed: return "Couldn’t read NotePlan notes"
+    case .outdatedNotePlan: return "Update NotePlan to \(NotePlanProvider.minimumNotePlanVersion)"
+    case .timedOut: return "NotePlan didn’t answer"
+    case .failed: return "Couldn’t read NotePlan"
     }
   }
 
   var errorDescription: String? {
     switch self {
+    case .notRunning:
+      return "Tuna reads the list from NotePlan while it is running, and keeps it for later."
     case .automationDenied:
       return "Turn on NotePlan for Tuna under Privacy & Security › Automation."
+    case .outdatedNotePlan:
+      return
+        "This NotePlan can’t list its notes for Tuna yet. NotePlan \(NotePlanProvider.minimumNotePlanVersion) or later can."
+    case .timedOut:
+      return "NotePlan may be busy or showing a dialog. Tuna tries again the next time you leave NotePlan."
     case .failed(let message):
       return message
     }
@@ -46,16 +61,22 @@ enum NotePlanProviderError: LocalizedError, Equatable {
 
 /// The only boundary to NotePlan's data. Reads go through NotePlan's own Apple Events commands, so
 /// the extension never opens NotePlan's storage (local, iCloud, or a shared space) itself. NotePlan
-/// has to be running to answer; the last answer is cached so notes stay searchable while it is not.
+/// has to be running to answer and is never launched for a scan; the last answer is cached so
+/// notes stay searchable while it is not running.
 enum NotePlanProvider {
   /// App Store / direct, and Setapp.
   static let bundleIdentifiers = ["co.noteplan.NotePlan3", "co.noteplan.NotePlan-setapp"]
+  /// The first NotePlan release with `listNotes` and `listInstalledPlugins`.
+  static let minimumNotePlanVersion = "3.20.2"
   static let recordSeparator = "\u{1E}"
+  static let notRunningMarker = "NOTEPLAN_NOT_RUNNING"
+  /// Seconds an Apple Event to NotePlan, and the osascript process around it, may take.
+  static let timeout: TimeInterval = 10
 
   // Injectable for tests.
   nonisolated(unsafe) static var runOverride: (@Sendable (String) throws -> String)?
   nonisolated(unsafe) static var runningBundleIdentifierOverride: (@Sendable () -> String?)?
-  nonisolated(unsafe) static var cacheURLOverride: URL?
+  nonisolated(unsafe) static var cacheDirectoryOverride: URL?
 
   static func runningBundleIdentifier() -> String? {
     if let runningBundleIdentifierOverride {
@@ -73,26 +94,47 @@ enum NotePlanProvider {
 
   // MARK: Reads
 
-  /// Asks the running NotePlan for its notes and folders. Returns the cached snapshot, without
-  /// launching NotePlan, when it is not running.
+  /// Asks the running NotePlan for its notes and folders, or serves the cached answer.
   static func loadSnapshot() -> Result<NotePlanSnapshot, NotePlanProviderError> {
+    load(
+      cacheURL: cacheURL(named: "notes.json"),
+      script: script(bundleIdentifier:),
+      parse: parse,
+      isEmpty: \.isEmpty)
+  }
+
+  /// Runs `script` against the running NotePlan and caches the parsed answer. NotePlan is never
+  /// launched: when it isn't running the cache is served, or `.notRunning` without one. A cached
+  /// answer also stands in for an empty or failed one, but never for a refused Automation request.
+  static func load<Value: Codable>(
+    cacheURL: URL?,
+    script: (String) -> String,
+    parse: (String) throws -> Value,
+    isEmpty: (Value) -> Bool
+  ) -> Result<Value, NotePlanProviderError> {
+    let cached: Value? = cacheURL.flatMap { readCache(Value.self, from: $0) }
+    let usableCache = cached.flatMap { isEmpty($0) ? nil : $0 }
+
     guard let bundleIdentifier = runningBundleIdentifier() else {
-      return .success(cachedSnapshot() ?? .empty)
+      return cached.map { .success($0) } ?? .failure(.notRunning)
     }
 
     do {
-      let output = try run(script(bundleIdentifier: bundleIdentifier))
-      let snapshot = try parse(output)
+      let output = try run(script(bundleIdentifier))
+      if output == notRunningMarker {
+        return cached.map { .success($0) } ?? .failure(.notRunning)
+      }
+      let value = try parse(output)
       // NotePlan answers with empty lists while it is still loading or has no license; a previous
       // good answer is more useful than that.
-      if snapshot.isEmpty, let cached = cachedSnapshot(), !cached.isEmpty {
-        return .success(cached)
+      if isEmpty(value), let usableCache {
+        return .success(usableCache)
       }
-      storeSnapshot(snapshot)
-      return .success(snapshot)
+      if let cacheURL { writeCache(value, to: cacheURL) }
+      return .success(value)
     } catch let error as NotePlanProviderError {
-      if error != .automationDenied, let cached = cachedSnapshot(), !cached.isEmpty {
-        return .success(cached)
+      if error != .automationDenied, let usableCache {
+        return .success(usableCache)
       }
       return .failure(error)
     } catch {
@@ -101,12 +143,28 @@ enum NotePlanProvider {
   }
 
   static func script(bundleIdentifier: String) -> String {
+    wrapped(
+      bundleIdentifier: bundleIdentifier,
+      commands: """
+        set noteList to listNotes
+        set folderList to listNotes of type "folders"
+        """,
+      result: "noteList & (character id 30) & folderList")
+  }
+
+  /// Runs `commands` only while NotePlan is running (a `tell` would launch it), with a timeout.
+  static func wrapped(bundleIdentifier: String, commands: String, result: String) -> String {
     """
-    tell application id "\(bundleIdentifier)"
-      set noteList to listNotes
-      set folderList to listNotes of type "folders"
-    end tell
-    return noteList & (character id 30) & folderList
+    if application id "\(bundleIdentifier)" is running then
+      with timeout of \(Int(timeout)) seconds
+        tell application id "\(bundleIdentifier)"
+          \(commands.replacingOccurrences(of: "\n", with: "\n      "))
+        end tell
+      end timeout
+      return \(result)
+    else
+      return "\(notRunningMarker)"
+    end if
     """
   }
 
@@ -135,29 +193,33 @@ enum NotePlanProvider {
 
   // MARK: Cache
 
-  static var cacheURL: URL? {
-    if let cacheURLOverride { return cacheURLOverride }
-    let bundle = Bundle(for: NotePlanCatalog.self)
-    return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-      .appendingPathComponent(bundle.bundleIdentifier ?? "com.brnbw.tuna.plugins.noteplan")
-      .appendingPathComponent("notes.json")
+  /// Tuna's shared caches directory (a temporary one under XCTest), in a folder named after the
+  /// extension. The files hold note titles, paths and plugin command names, never note content.
+  static var cacheDirectory: URL {
+    if let cacheDirectoryOverride { return cacheDirectoryOverride }
+    let identifier =
+      Bundle(for: NotePlanCatalog.self).bundleIdentifier ?? "com.brnbw.tuna.plugins.noteplan"
+    return RuntimeEnvironment.cachesDirectory().appendingPathComponent(identifier)
   }
 
-  static func cachedSnapshot() -> NotePlanSnapshot? {
-    guard let cacheURL, let data = try? Data(contentsOf: cacheURL) else { return nil }
+  static func cacheURL(named name: String) -> URL {
+    cacheDirectory.appendingPathComponent(name)
+  }
+
+  static func readCache<Value: Decodable>(_ type: Value.Type, from url: URL) -> Value? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try? decoder.decode(NotePlanSnapshot.self, from: data)
+    return try? decoder.decode(type, from: data)
   }
 
-  static func storeSnapshot(_ snapshot: NotePlanSnapshot) {
-    guard let cacheURL else { return }
+  static func writeCache<Value: Encodable>(_ value: Value, to url: URL) {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
-    guard let data = try? encoder.encode(snapshot) else { return }
+    guard let data = try? encoder.encode(value) else { return }
     try? FileManager.default.createDirectory(
-      at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? data.write(to: cacheURL, options: .atomic)
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? data.write(to: url, options: .atomic)
   }
 
   // MARK: Execution
@@ -171,20 +233,36 @@ enum NotePlanProvider {
     let result: CLIProcessResult
     do {
       result = try CLIProcessRunner.runSync(
-        CLIProcessRequest(executablePath: "/usr/bin/osascript", arguments: ["-e", source])
+        CLIProcessRequest(
+          executablePath: "/usr/bin/osascript", arguments: ["-e", source],
+          timeout: timeout + 2)
       )
     } catch {
-      throw NotePlanProviderError.failed(error.localizedDescription)
+      let message = error.localizedDescription
+      throw message.localizedCaseInsensitiveContains("time")
+        ? NotePlanProviderError.timedOut : NotePlanProviderError.failed(message)
     }
 
     guard result.succeeded else {
-      let message = result.preferredErrorMessage
-      if message.contains("-1743") || message.contains("Not authorized") {
-        throw NotePlanProviderError.automationDenied
-      }
-      throw NotePlanProviderError.failed(message)
+      throw error(forScriptFailure: result.preferredErrorMessage)
     }
     return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Maps osascript's error text to what the user can do about it.
+  static func error(forScriptFailure message: String) -> NotePlanProviderError {
+    if message.contains("-1743") || message.contains("Not authorized") {
+      return .automationDenied
+    }
+    if message.contains("-1712") {
+      return .timedOut
+    }
+    // An older NotePlan doesn't know `listNotes` or `listInstalledPlugins`: AppleScript then
+    // treats the word as an undefined variable (-2753) or can't compile the line.
+    if ["-2753", "-2741", "-2740", "syntax error"].contains(where: message.contains) {
+      return .outdatedNotePlan
+    }
+    return .failed(message)
   }
 }
 

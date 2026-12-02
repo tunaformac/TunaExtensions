@@ -14,37 +14,19 @@ struct NotePlanPluginCommandRecord: Codable, Equatable, Sendable {
 /// Like the note list, it never touches NotePlan's storage and never launches NotePlan; the last
 /// answer is cached so commands stay searchable while NotePlan is closed.
 enum NotePlanPluginProvider {
-  nonisolated(unsafe) static var cacheURLOverride: URL?
-
   static func loadCommands() -> Result<[NotePlanPluginCommandRecord], NotePlanProviderError> {
-    guard let bundleIdentifier = NotePlanProvider.runningBundleIdentifier() else {
-      return .success(cachedCommands() ?? [])
-    }
-
-    do {
-      let output = try NotePlanProvider.run(script(bundleIdentifier: bundleIdentifier))
-      let commands = try parse(output)
-      if commands.isEmpty, let cached = cachedCommands(), !cached.isEmpty {
-        return .success(cached)
-      }
-      storeCommands(commands)
-      return .success(commands)
-    } catch let error as NotePlanProviderError {
-      if error != .automationDenied, let cached = cachedCommands(), !cached.isEmpty {
-        return .success(cached)
-      }
-      return .failure(error)
-    } catch {
-      return .failure(.failed(error.localizedDescription))
-    }
+    NotePlanProvider.load(
+      cacheURL: NotePlanProvider.cacheURL(named: "plugins.json"),
+      script: script(bundleIdentifier:),
+      parse: parse,
+      isEmpty: \.isEmpty)
   }
 
   static func script(bundleIdentifier: String) -> String {
-    """
-    tell application id "\(bundleIdentifier)"
-      return listInstalledPlugins
-    end tell
-    """
+    NotePlanProvider.wrapped(
+      bundleIdentifier: bundleIdentifier,
+      commands: "set pluginList to listInstalledPlugins",
+      result: "pluginList")
   }
 
   /// Keeps enabled, visible plugins and their visible commands, sorted by plugin and command name.
@@ -87,26 +69,6 @@ enum NotePlanPluginProvider {
           < ($1.pluginName.localizedLowercase, $1.name.localizedLowercase)
       }
   }
-
-  // MARK: Cache
-
-  static var cacheURL: URL? {
-    if let cacheURLOverride { return cacheURLOverride }
-    return NotePlanProvider.cacheURL?.deletingLastPathComponent()
-      .appendingPathComponent("plugins.json")
-  }
-
-  static func cachedCommands() -> [NotePlanPluginCommandRecord]? {
-    guard let cacheURL, let data = try? Data(contentsOf: cacheURL) else { return nil }
-    return try? JSONDecoder().decode([NotePlanPluginCommandRecord].self, from: data)
-  }
-
-  static func storeCommands(_ commands: [NotePlanPluginCommandRecord]) {
-    guard let cacheURL, let data = try? JSONEncoder().encode(commands) else { return }
-    try? FileManager.default.createDirectory(
-      at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? data.write(to: cacheURL, options: .atomic)
-  }
 }
 
 final class NotePlanPluginCommandItem: CatalogItem, @unchecked Sendable {
@@ -135,63 +97,16 @@ final class NotePlanPluginCommandItem: CatalogItem, @unchecked Sendable {
   }
 }
 
-/// Commands of the installed NotePlan plugins.
-@MainActor
-public final class NotePlanPluginsCatalog: NSObject, Catalog, RetainedCatalogStateReleasing {
-  public let identifier: String
-  public let name: String
-
-  private let itemsStore = LockedValue<[CatalogItem]>([])
-  private let messageStore = LockedValue<[CatalogItem]?>(nil)
-
-  public var objects: [CatalogItem] {
-    if let message = messageStore.readValue({ $0 }) {
-      return message
-    }
-    return itemsStore.readValue { $0 }
+/// Commands of the installed NotePlan plugins. Running one runs third-party plugin code in
+/// NotePlan, so the source starts outside global search (policy P3).
+public final class NotePlanPluginsCatalog: NotePlanSourceCatalog {
+  override nonisolated func load() -> Result<[CatalogItem], NotePlanProviderError> {
+    NotePlanPluginProvider.loadCommands().map { $0.map(NotePlanPluginCommandItem.init(record:)) }
   }
 
-  public required init(definition: CatalogDefinition) {
-    self.identifier = definition.identifier
-    self.name = definition.name
-    super.init()
-  }
-
-  public func releaseRetainedState() {
-    itemsStore.value = []
-    messageStore.value = nil
-  }
-
-  public func scan() async {
-    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
-      messageStore.value = nil
-      itemsStore.value = []
-      reportScanFinished()
-      return
-    }
-
-    let result = await Task.detached(priority: .utility) {
-      NotePlanPluginProvider.loadCommands()
-    }.value
-
-    switch result {
-    case .success(let commands):
-      messageStore.value = nil
-      itemsStore.value = commands.map(NotePlanPluginCommandItem.init(record:))
-    case .failure(let error):
-      itemsStore.value = []
-      messageStore.value = [
-        CatalogMessageItem(
-          title: error.title,
-          message: error.errorDescription ?? "",
-          symbolName: "exclamationmark.triangle",
-          tintColor: .systemOrange
-        )
-      ]
-    }
-
-    reportScanFinished()
-  }
+  override var notRunningTitle: String { "Open NotePlan to load your plugin commands" }
+  override var emptyTitle: String { "No NotePlan plugin commands" }
+  override var emptyMessage: String { "Install or turn on plugins in NotePlan to run their commands here." }
 }
 
 extension TypeID {

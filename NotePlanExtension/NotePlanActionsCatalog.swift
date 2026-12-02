@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import OSLog
 import TunaKit
 
 public final class NotePlanActionsCatalog: NSObject, ActionCatalog {
@@ -230,6 +231,8 @@ extension NotePlanActionsCatalog {
   }
 }
 
+private let logger = Logger(subsystem: "com.brnbw.tuna.plugins.noteplan", category: "Actions")
+
 private enum NotePlanActions {
   static func open(url: URL?, failure: String, activates: Bool = true) -> ActionResult {
     guard let url else {
@@ -237,7 +240,12 @@ private enum NotePlanActions {
     }
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = activates
-    NSWorkspace.shared.open(url, configuration: configuration, completionHandler: nil)
+    // The link carries note paths and typed text, so only the error is logged, privately.
+    NSWorkspace.shared.open(url, configuration: configuration) { _, error in
+      if let error {
+        logger.error("Couldn't open a NotePlan link: \(error.localizedDescription, privacy: .private)")
+      }
+    }
     return .success
   }
 

@@ -23,7 +23,7 @@ public final class NotePlanExtension: Extension {
         CatalogDeclaration(
           id: "noteplan.plugins", type: NotePlanPluginsCatalog.self,
           name: "NotePlan Plugin Commands", presentation: .source, enabledByDefault: true,
-          initialGlobalScope: .all),
+          initialGlobalScope: .none),
       ],
       actionCatalogs: [
         ActionCatalogDeclaration(
