@@ -193,7 +193,9 @@ everywhere, including CI.
   use the same slug for `media/icons/<slug>.*`.
 - `STORE.md` links (`developer_url`, `support_url`, `privacy_url`) and README media point at the
   tunaformac repository or tunaformac.com, not a personal repository.
-- `icon.png` is 1024×1024.
+- `icon.png` is 1024×1024. Original artwork, properly usable brand marks, or a symbol tile
+  rendered with `scripts/render-symbol-icon.swift` are all acceptable; avoid Apple-restricted SF
+  Symbols (symbols referencing Apple products or services such as iCloud, Apple Pay, or AirPods).
 - `minTuna` and `minTunaKit` pass the TunaKit floor check.
 - The minimum macOS comes from the deployment target (`LSMinimumSystemVersion =
   $(MACOSX_DEPLOYMENT_TARGET)`), set on both the framework and test targets.
