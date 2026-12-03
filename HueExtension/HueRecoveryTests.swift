@@ -5,19 +5,30 @@ import XCTest
 
 final class HueRecoveryTests: XCTestCase {
   @MainActor
-  func testRetriesMatchingBridgeAtNewAddressWithCurrentKeyAndSavesAfterSuccess() async throws {
+  func testRetriesMatchingBridgeAtNewAddressAndSavesAfterSuccess() async throws {
     let fixture = RecoveryFixture()
 
     try await fixture.setPower(
-      duringDiscovery: { $0.key = "new-key" },
       beforeRetryResponse: { XCTAssertEqual($0.record?.address, RecoveryFixture.oldAddress) }
     )
 
     XCTAssertEqual(fixture.attempts, [
       .init(host: RecoveryFixture.oldAddress, key: "old-key"),
-      .init(host: RecoveryFixture.newAddress, key: "new-key"),
+      .init(host: RecoveryFixture.newAddress, key: "old-key"),
     ])
     XCTAssertEqual(fixture.record?.address, RecoveryFixture.newAddress)
+  }
+
+  @MainActor
+  func testDoesNotRetryAfterKeyChangesDuringDiscovery() async throws {
+    let fixture = RecoveryFixture()
+    do {
+      try await fixture.setPower(duringDiscovery: { $0.key = "new-key" })
+      XCTFail("Expected recovery to stop when the application key changes.")
+    } catch HueError.disconnected {
+      XCTAssertEqual(fixture.attempts.map(\.host), [RecoveryFixture.oldAddress])
+      XCTAssertEqual(fixture.record?.address, RecoveryFixture.oldAddress)
+    }
   }
 
   @MainActor
@@ -183,7 +194,7 @@ private final class RecoveryFixture {
           try await self.respond(to: request, beforeRetryResponse: beforeRetryResponse)
         }
       },
-      saveChanges: { _, updated in self.record = updated }
+      rememberAddress: { self.record = $0 }
     )
     try await HueConnections.use(Self.id, access: access) { bridge in
       try await bridge.setPower(true, lightID: lightID)
