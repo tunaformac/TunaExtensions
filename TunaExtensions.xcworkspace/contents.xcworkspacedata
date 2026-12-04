@@ -56,6 +56,9 @@
       location = "group:OpenTerminalHereExtension/OpenTerminalHereExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:PasswordGeneratorExtension/PasswordGeneratorExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:PasswordStoreExtension/PasswordStoreExtension.xcodeproj">
    </FileRef>
    <FileRef

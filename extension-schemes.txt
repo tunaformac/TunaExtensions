@@ -21,6 +21,7 @@ NotePlanExtension
 NotionExtension
 ObsidianExtension
 OpenTerminalHereExtension
+PasswordGeneratorExtension
 PasswordStoreExtension
 PoofExtension
 RemindersExtension
