@@ -44,6 +44,7 @@ below rather than a generic template, and register it as policy rule P1 describe
 | ChromeExtension | Browse Chrome bookmarks and launch profiles |
 | CleanShotExtension | Browse recent CleanShot images and run capture commands |
 | CloudShareExtension | Upload files to S3 storage and copy the public link |
+| EasyInstallerExtension | Install apps from disk images, ZIP archives, and installer packages |
 | FancyTextExtension | Turn text into searchable Unicode styles |
 | GitHubExtension | Repos, issues, and pull requests |
 | GiphyExtension | Search, preview, and paste GIFs from GIPHY |
