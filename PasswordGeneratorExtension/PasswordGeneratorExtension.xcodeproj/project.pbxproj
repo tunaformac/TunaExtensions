@@ -1,0 +1,261 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F30000010000000000000001 /* PasswordGeneratorExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000020000000000000001 /* PasswordGeneratorExtension.swift */; };
+		F30000030000000000000001 /* PasswordActionsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000040000000000000001 /* PasswordActionsCatalog.swift */; };
+		F30000050000000000000001 /* PasswordItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000060000000000000001 /* PasswordItem.swift */; };
+		F30000070000000000000001 /* PasswordCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000080000000000000001 /* PasswordCatalog.swift */; };
+		F30000090000000000000001 /* PasswordGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000100000000000000001 /* PasswordGenerator.swift */; };
+		F30000110000000000000001 /* PasswordGeneratorExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000120000000000000001 /* PasswordGeneratorExtensionTests.swift */; };
+		F30000130000000000000001 /* PasswordGeneratorExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F30000140000000000000001 /* PasswordGeneratorExtension.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F30000150000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F30000160000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F30000170000000000000001;
+			remoteInfo = PasswordGeneratorExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		F30000020000000000000001 /* PasswordGeneratorExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordGeneratorExtension.swift; sourceTree = "<group>"; };
+		F30000040000000000000001 /* PasswordActionsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordActionsCatalog.swift; sourceTree = "<group>"; };
+		F30000060000000000000001 /* PasswordItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordItem.swift; sourceTree = "<group>"; };
+		F30000080000000000000001 /* PasswordCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordCatalog.swift; sourceTree = "<group>"; };
+		F30000100000000000000001 /* PasswordGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasswordGenerator.swift; sourceTree = "<group>"; };
+		F30000120000000000000001 /* PasswordGeneratorExtensionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PasswordGeneratorExtensionTests.swift; sourceTree = "<group>"; };
+		F30000140000000000000001 /* PasswordGeneratorExtension.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = PasswordGeneratorExtension.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F30000180000000000000001 /* PasswordGeneratorExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PasswordGeneratorExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F30000190000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F30000200000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F30000210000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (F30000130000000000000001 /* PasswordGeneratorExtension.framework in Frameworks */); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		F30000220000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				F30000230000000000000001 /* PasswordGeneratorExtension */,
+				F30000120000000000000001 /* PasswordGeneratorExtensionTests.swift */,
+				F30000240000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F30000230000000000000001 /* PasswordGeneratorExtension */ = {
+			isa = PBXGroup;
+			children = (
+				F30000020000000000000001 /* PasswordGeneratorExtension.swift */,
+				F30000100000000000000001 /* PasswordGenerator.swift */,
+				F30000080000000000000001 /* PasswordCatalog.swift */,
+				F30000060000000000000001 /* PasswordItem.swift */,
+				F30000040000000000000001 /* PasswordActionsCatalog.swift */,
+				F30000190000000000000001 /* Info.plist */,
+			);
+			sourceTree = "<group>";
+		};
+		F30000240000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F30000140000000000000001 /* PasswordGeneratorExtension.framework */,
+				F30000180000000000000001 /* PasswordGeneratorExtensionTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F30000170000000000000001 /* PasswordGeneratorExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F30000250000000000000001 /* Build configuration list for PBXNativeTarget "PasswordGeneratorExtension" */;
+			buildPhases = (
+				F30000260000000000000001 /* Sources */,
+				F30000200000000000000001 /* Frameworks */,
+				F30000270000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = PasswordGeneratorExtension;
+			packageProductDependencies = (F30000280000000000000001 /* TunaKit */);
+			productName = PasswordGeneratorExtension;
+			productReference = F30000140000000000000001 /* PasswordGeneratorExtension.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		F30000290000000000000001 /* PasswordGeneratorExtensionTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F30000300000000000000001 /* Build configuration list for PBXNativeTarget "PasswordGeneratorExtensionTests" */;
+			buildPhases = (
+				F30000310000000000000001 /* Sources */,
+				F30000210000000000000001 /* Frameworks */,
+				F30000320000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (F30000330000000000000001 /* PBXTargetDependency */);
+			name = PasswordGeneratorExtensionTests;
+			packageProductDependencies = (F30000340000000000000001 /* TunaKit */);
+			productName = PasswordGeneratorExtensionTests;
+			productReference = F30000180000000000000001 /* PasswordGeneratorExtensionTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F30000160000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = { F30000170000000000000001 = { CreatedOnToolsVersion = 15.0; }; };
+			};
+			buildConfigurationList = F30000350000000000000001 /* Build configuration list for PBXProject "PasswordGeneratorExtension" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en);
+			mainGroup = F30000220000000000000001;
+			packageReferences = (F30000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */);
+			productRefGroup = F30000240000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F30000170000000000000001 /* PasswordGeneratorExtension */,
+				F30000290000000000000001 /* PasswordGeneratorExtensionTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F30000270000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F30000320000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F30000260000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F30000010000000000000001 /* PasswordGeneratorExtension.swift in Sources */,
+				F30000090000000000000001 /* PasswordGenerator.swift in Sources */,
+				F30000070000000000000001 /* PasswordCatalog.swift in Sources */,
+				F30000050000000000000001 /* PasswordItem.swift in Sources */,
+				F30000030000000000000001 /* PasswordActionsCatalog.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F30000310000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F30000110000000000000001 /* PasswordGeneratorExtensionTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F30000330000000000000001 /* PBXTargetDependency */ = {isa = PBXTargetDependency; name = PasswordGeneratorExtension; target = F30000170000000000000001 /* PasswordGeneratorExtension */; targetProxy = F30000150000000000000001 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		F30000370000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = DDB8SQMXS9;
+				ENABLE_TESTABILITY = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/Frameworks");
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.passwordgenerator;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F30000380000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = DDB8SQMXS9;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/Frameworks");
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.passwordgenerator;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F30000390000000000000001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = PasswordGeneratorExtension; }; name = Debug; };
+		F30000400000000000000001 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = PasswordGeneratorExtension; }; name = Release; };
+		F30000410000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.PasswordGeneratorExtensionTests;
+				PRODUCT_MODULE_NAME = PasswordGeneratorExtensionTests;
+				PRODUCT_NAME = PasswordGeneratorExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F30000420000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.PasswordGeneratorExtensionTests;
+				PRODUCT_MODULE_NAME = PasswordGeneratorExtensionTests;
+				PRODUCT_NAME = PasswordGeneratorExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F30000250000000000000001 /* Build configuration list for PBXNativeTarget "PasswordGeneratorExtension" */ = {isa = XCConfigurationList; buildConfigurations = (F30000370000000000000001 /* Debug */, F30000380000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F30000300000000000000001 /* Build configuration list for PBXNativeTarget "PasswordGeneratorExtensionTests" */ = {isa = XCConfigurationList; buildConfigurations = (F30000410000000000000001 /* Debug */, F30000420000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F30000350000000000000001 /* Build configuration list for PBXProject "PasswordGeneratorExtension" */ = {isa = XCConfigurationList; buildConfigurations = (F30000390000000000000001 /* Debug */, F30000400000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		F30000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tunaformac/TunaKit";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.22.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F30000280000000000000001 /* TunaKit */ = {isa = XCSwiftPackageProductDependency; package = F30000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */; productName = TunaKit; };
+		F30000340000000000000001 /* TunaKit */ = {isa = XCSwiftPackageProductDependency; package = F30000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */; productName = TunaKit; };
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F30000160000000000000001 /* Project object */;
+}
