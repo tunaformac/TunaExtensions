@@ -176,6 +176,7 @@ final class PasswordGeneratorExtensionTests: XCTestCase {
     XCTAssertEqual(action.title, "Copy Password")
     XCTAssertEqual(action.supportedSubjectTypes, [.password])
     XCTAssertEqual(action.targetRequirement, .none)
+    XCTAssertFalse(action.recordsCommandHistory)
 
     let item = PasswordItem(password: "x", recipe: .standard, slot: 0)
     XCTAssertTrue(predicate(item))
