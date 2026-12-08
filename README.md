@@ -57,6 +57,7 @@ below rather than a generic template, and register it as policy rule P1 describe
 | NotionExtension | Notion pages and databases |
 | ObsidianExtension | Browse Obsidian vaults, folders, and notes |
 | OpenTerminalHereExtension | Open a file's folder, or a folder, in Terminal, Ghostty, iTerm2, Warp, WezTerm, kitty, or Alacritty |
+| PasswordStoreExtension | Browse and manage pass entries, and copy or paste their passwords, fields, and one-time codes |
 | PoofExtension | Find, paste, and manage Poof text snippets |
 | RemindersExtension | Search reminders and create them in specific lists |
 | SafariExtension | Safari bookmarks, reading list, tabs, and Last Download (Resolve by default, with file actions available) |

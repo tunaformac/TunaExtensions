@@ -21,6 +21,7 @@ NotePlanExtension
 NotionExtension
 ObsidianExtension
 OpenTerminalHereExtension
+PasswordStoreExtension
 PoofExtension
 RemindersExtension
 SafariExtension

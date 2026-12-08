@@ -1,0 +1,425 @@
+{
+    archiveVersion = 1;
+    classes = {
+    };
+    objectVersion = 77;
+    objects = {
+        A53D1C0C0000000000000001 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ALWAYS_SEARCH_USER_PATHS = NO;
+                SDKROOT = macosx;
+                SWIFT_VERSION = 6.0;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                ENABLE_TESTABILITY = YES;
+            };
+            name = Debug;
+        };
+        A53D1C0C0000000000000002 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ALWAYS_SEARCH_USER_PATHS = NO;
+                SDKROOT = macosx;
+                SWIFT_VERSION = 6.0;
+                SWIFT_COMPILATION_MODE = wholemodule;
+            };
+            name = Release;
+        };
+        A53D1C0C0000000000000003 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                A53D1C0C0000000000000001,
+                A53D1C0C0000000000000002,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A53D1C0C0000000000000004 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_IDENTITY = "-";
+                CODE_SIGN_STYLE = Manual;
+                DEFINES_MODULE = YES;
+                INFOPLIST_FILE = Info.plist;
+                MACOSX_DEPLOYMENT_TARGET = 15.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.brnbw.tuna.plugins.password-store";
+                PRODUCT_MODULE_NAME = PasswordStoreExtension;
+                PRODUCT_NAME = PasswordStoreExtension;
+                SKIP_INSTALL = YES;
+                LD_RUNPATH_SEARCH_PATHS = (
+                    "$(inherited)",
+                    "@loader_path/Frameworks",
+                    "@executable_path/../Frameworks",
+                );
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                ENABLE_TESTABILITY = YES;
+            };
+            name = Debug;
+        };
+        A53D1C0C0000000000000005 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_IDENTITY = "-";
+                CODE_SIGN_STYLE = Manual;
+                DEFINES_MODULE = YES;
+                INFOPLIST_FILE = Info.plist;
+                MACOSX_DEPLOYMENT_TARGET = 15.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.brnbw.tuna.plugins.password-store";
+                PRODUCT_MODULE_NAME = PasswordStoreExtension;
+                PRODUCT_NAME = PasswordStoreExtension;
+                SKIP_INSTALL = YES;
+                LD_RUNPATH_SEARCH_PATHS = (
+                    "$(inherited)",
+                    "@loader_path/Frameworks",
+                    "@executable_path/../Frameworks",
+                );
+                SWIFT_COMPILATION_MODE = wholemodule;
+            };
+            name = Release;
+        };
+        A53D1C0C0000000000000006 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                A53D1C0C0000000000000004,
+                A53D1C0C0000000000000005,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A53D1C0C0000000000000007 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_IDENTITY = "-";
+                CODE_SIGN_STYLE = Manual;
+                GENERATE_INFOPLIST_FILE = YES;
+                MACOSX_DEPLOYMENT_TARGET = 15.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.brnbw.tuna.plugins.password-store.tests";
+                PRODUCT_NAME = PasswordStoreExtensionTests;
+                LD_RUNPATH_SEARCH_PATHS = (
+                    "$(inherited)",
+                    "@loader_path/../Frameworks",
+                    "@loader_path/../../..",
+                    "@executable_path/../Frameworks",
+                );
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                ENABLE_TESTABILITY = YES;
+            };
+            name = Debug;
+        };
+        A53D1C0C0000000000000008 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_IDENTITY = "-";
+                CODE_SIGN_STYLE = Manual;
+                GENERATE_INFOPLIST_FILE = YES;
+                MACOSX_DEPLOYMENT_TARGET = 15.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "com.brnbw.tuna.plugins.password-store.tests";
+                PRODUCT_NAME = PasswordStoreExtensionTests;
+                LD_RUNPATH_SEARCH_PATHS = (
+                    "$(inherited)",
+                    "@loader_path/../Frameworks",
+                    "@loader_path/../../..",
+                    "@executable_path/../Frameworks",
+                );
+                SWIFT_COMPILATION_MODE = wholemodule;
+            };
+            name = Release;
+        };
+        A53D1C0C0000000000000009 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (
+                A53D1C0C0000000000000007,
+                A53D1C0C0000000000000008,
+            );
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A53D1C0C000000000000000F = {
+            isa = PBXProject;
+            attributes = {
+                BuildIndependentTargetsInParallel = YES;
+                LastUpgradeCheck = 2700;
+            };
+            buildConfigurationList = A53D1C0C0000000000000003;
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (
+                en,
+                Base,
+            );
+            mainGroup = A53D1C0C000000000000000A;
+            packageReferences = (
+                A53D1C0C000000000000000B,
+            );
+            preferredProjectObjectVersion = 77;
+            productRefGroup = A53D1C0C000000000000000C;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (
+                A53D1C0C000000000000000D,
+                A53D1C0C000000000000000E,
+            );
+        };
+        A53D1C0C000000000000000A = {
+            isa = PBXGroup;
+            children = (
+                A53D1C0C0000000000000010,
+                A53D1C0C0000000000000011,
+                A53D1C0C0000000000000012,
+                A53D1C0C000000000000001F,
+                A53D1C0C000000000000000C,
+            );
+            sourceTree = "<group>";
+        };
+        A53D1C0C000000000000000C = {
+            isa = PBXGroup;
+            children = (
+                A53D1C0C0000000000000013,
+                A53D1C0C0000000000000014,
+            );
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000012 = {
+            isa = PBXFileReference;
+            lastKnownFileType = text.plist.xml;
+            path = Info.plist;
+            sourceTree = "<group>";
+        };
+        A53D1C0C000000000000001F = {
+            isa = PBXFileReference;
+            lastKnownFileType = net.daringfireball.markdown;
+            path = "THIRD-PARTY-NOTICES.md";
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000010 = {
+            isa = PBXFileSystemSynchronizedRootGroup;
+            path = Sources;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000011 = {
+            isa = PBXGroup;
+            children = (
+                A53D1C0C0000000000000022,
+                A53D1C0C0000000000000023,
+                A53D1C0C0000000000000024,
+                A53D1C0C0000000000000025,
+                A53D1C0C0000000000000026,
+                A53D1C0C0000000000000027,
+                A53D1C0C0000000000000028,
+            );
+            path = Tests;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000013 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.framework;
+            path = PasswordStoreExtension.framework;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        A53D1C0C0000000000000014 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.cfbundle;
+            path = PasswordStoreExtensionTests.xctest;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        A53D1C0C000000000000000B = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/tunaformac/TunaKit";
+            requirement = {
+                kind = upToNextMinorVersion;
+                minimumVersion = 1.23.0;
+            };
+        };
+        A53D1C0C0000000000000015 = {
+            isa = XCSwiftPackageProductDependency;
+            package = A53D1C0C000000000000000B;
+            productName = TunaKit;
+        };
+        A53D1C0C0000000000000016 = {
+            isa = PBXBuildFile;
+            productRef = A53D1C0C0000000000000015;
+        };
+        A53D1C0C0000000000000017 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A53D1C0C0000000000000018 = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A53D1C0C0000000000000016,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A53D1C0C0000000000000020 = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C000000000000001F;
+        };
+        A53D1C0C0000000000000021 = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A53D1C0C0000000000000020,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A53D1C0C000000000000000D /* PasswordStoreExtension */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A53D1C0C0000000000000006;
+            buildPhases = (
+                A53D1C0C0000000000000017,
+                A53D1C0C0000000000000018,
+                A53D1C0C0000000000000021,
+            );
+            buildRules = (
+            );
+            dependencies = (
+            );
+            fileSystemSynchronizedGroups = (
+                A53D1C0C0000000000000010,
+            );
+            name = PasswordStoreExtension;
+            packageProductDependencies = (
+                A53D1C0C0000000000000015,
+            );
+            productName = PasswordStoreExtension;
+            productReference = A53D1C0C0000000000000013;
+            productType = "com.apple.product-type.framework";
+        };
+        A53D1C0C0000000000000019 = {
+            isa = XCSwiftPackageProductDependency;
+            package = A53D1C0C000000000000000B;
+            productName = TunaKit;
+        };
+        A53D1C0C000000000000001A = {
+            isa = PBXBuildFile;
+            productRef = A53D1C0C0000000000000019;
+        };
+        A53D1C0C000000000000001B = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000013;
+        };
+        A53D1C0C000000000000001C = {
+            isa = PBXTargetDependency;
+            target = A53D1C0C000000000000000D;
+        };
+        A53D1C0C0000000000000022 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = DeclarationTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000023 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = FieldDecryptionTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000024 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = FieldTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000025 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = HostCatalogTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000026 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = PassIntegrationTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000027 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = RecencyTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000028 = {
+            isa = PBXFileReference;
+            lastKnownFileType = sourcecode.swift;
+            path = StoreTests.swift;
+            sourceTree = "<group>";
+        };
+        A53D1C0C0000000000000029 = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000022;
+        };
+        A53D1C0C000000000000002A = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000023;
+        };
+        A53D1C0C000000000000002B = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000024;
+        };
+        A53D1C0C000000000000002C = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000025;
+        };
+        A53D1C0C000000000000002D = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000026;
+        };
+        A53D1C0C000000000000002E = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000027;
+        };
+        A53D1C0C000000000000002F = {
+            isa = PBXBuildFile;
+            fileRef = A53D1C0C0000000000000028;
+        };
+        A53D1C0C000000000000001D = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A53D1C0C0000000000000029,
+                A53D1C0C000000000000002A,
+                A53D1C0C000000000000002B,
+                A53D1C0C000000000000002C,
+                A53D1C0C000000000000002D,
+                A53D1C0C000000000000002E,
+                A53D1C0C000000000000002F,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A53D1C0C000000000000001E = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                A53D1C0C000000000000001A,
+                A53D1C0C000000000000001B,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A53D1C0C000000000000000E /* PasswordStoreExtensionTests */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A53D1C0C0000000000000009;
+            buildPhases = (
+                A53D1C0C000000000000001D,
+                A53D1C0C000000000000001E,
+            );
+            buildRules = (
+            );
+            dependencies = (
+                A53D1C0C000000000000001C,
+            );
+            name = PasswordStoreExtensionTests;
+            packageProductDependencies = (
+                A53D1C0C0000000000000019,
+            );
+            productName = PasswordStoreExtensionTests;
+            productReference = A53D1C0C0000000000000014;
+            productType = "com.apple.product-type.bundle.unit-test";
+        };
+    };
+    rootObject = A53D1C0C000000000000000F;
+}
