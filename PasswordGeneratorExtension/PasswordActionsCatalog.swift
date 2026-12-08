@@ -32,6 +32,8 @@ public final class PasswordActionsCatalog: ActionCatalog {
     action.supportedSubjectTypes = [.password]
     action.subjectPredicate = { $0 is PasswordItem }
     action.executionPolicy = .dismiss
+    // Tuna's command history snapshots the subject's title, which is the password itself.
+    action.recordsCommandHistory = false
     return action
   }
 

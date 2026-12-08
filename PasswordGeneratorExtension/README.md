@@ -32,8 +32,9 @@ generator.
 
 Everything runs on your Mac. Password Generator makes no network requests, asks for no permissions,
 and stores no passwords: they exist only in the open list and wherever you copy or paste them. Result
-IDs name only a list position, so Tuna's ranking and command history never contain a password.
-Nothing is logged.
+IDs name only a list position, so Tuna's ranking never contains a password, and **Copy Password**
+isn't recorded in Tuna's command history. Tuna's generic text actions (paste, type, Large Type) may
+still record the password there when you run them on a result. Nothing is logged.
 
 ## Credits
 
