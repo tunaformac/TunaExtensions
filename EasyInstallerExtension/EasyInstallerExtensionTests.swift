@@ -32,13 +32,40 @@ final class EasyInstallerExtensionTests: XCTestCase {
       declaration.settings.map(\.key), ["InstallFolder", "AllowFromAnywhere"])
     XCTAssertEqual(declaration.compatibility?.minTuna, "0.113")
     XCTAssertEqual(declaration.compatibility?.minTunaKit, "1.22.0")
+    XCTAssertEqual(declaration.defaultActionRankings.map(\.typeID), [.pendingReplacement])
+    XCTAssertEqual(
+      declaration.defaultActionRankings.first?.actions.map(\.actionID), ["replace-app"])
   }
 
   @MainActor
-  func testInstallAppIsTheOnlyAction() {
+  func testActionsAreInstallAndReplace() {
     let actions = EasyInstallerActionsCatalog.makeActions()
-    XCTAssertEqual(actions.map(\.id), ["install-app"])
-    XCTAssertEqual(actions.map(\.title), ["Install App"])
+    XCTAssertEqual(actions.map(\.id), ["install-app", "replace-app"])
+    XCTAssertEqual(actions.map(\.title), ["Install App", "Replace App"])
+  }
+
+  @MainActor
+  func testInstallAppRunsOnTheShelfSoMessagesReachThePerson() async throws {
+    let action = EasyInstallerActionsCatalog.makeActions()[0]
+    let url = try touch("A.dmg")
+    let result = await action.callback(FileSystemEntity(displayName: "A", url: url, kind: .file), nil)
+    guard case .background(let task) = result else { return XCTFail("Expected a background task") }
+    XCTAssertEqual(task.routing, .shelf)
+  }
+
+  @MainActor
+  func testReplaceAppAcceptsOnlyPendingReplacements() throws {
+    let action = EasyInstallerActionsCatalog.makeActions()[1]
+    let predicate = try XCTUnwrap((action as? PredicateAwareAction)?.subjectPredicate)
+    XCTAssertEqual(action.supportedSubjectTypes, [.pendingReplacement])
+    XCTAssertEqual(action.targetRequirement, .none)
+    let pending = PendingReplacementItem(
+      prepared: sample(assessment: .trusted(source: "Notarized Developer ID")),
+      allowFromAnywhere: false)
+    XCTAssertTrue(predicate(pending))
+    let url = try touch("A.dmg")
+    XCTAssertFalse(predicate(FileSystemEntity(displayName: "A", url: url, kind: .file)))
+    XCTAssertFalse(predicate(nil))
   }
 
   func testSettingsDefaults() {
@@ -295,19 +322,64 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(workspace.trashed, [])
   }
 
-  func testReplacingAnAppTrashesTheOldOne() async throws {
+  func testReplacingAnAppWaitsForConfirmation() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
 
     let completion = await EasyInstallerActionsCatalog.run(
       image: image, installer: installer, values: values(folder, allow: false))
+    let pending = try XCTUnwrap(results(completion)?.first as? PendingReplacementItem)
+    XCTAssertEqual(pending.title, "Replace Hello")
+    XCTAssertEqual(pending.typeID, .pendingReplacement)
+    XCTAssertEqual(version(of: old), "0.9", "installed app untouched")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(workspace.launched, [])
+    XCTAssertEqual(try stagingContents().count, 1, "staged app kept for the confirmation")
+  }
+
+  func testConfirmedReplacementTrashesTheOldAppThenInstalls() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    XCTAssertTrue(session.presentation.isDestructive)
+    XCTAssertEqual(session.presentation.confirmButtonTitle, "Replace")
     XCTAssertEqual(
-      results(completion)?.first?.detail?.contains("old version moved to Trash"), true)
-    let version =
-      Installer.infoDictionary(of: old)?["CFBundleShortVersionString"] as? String
-    XCTAssertEqual(version, "1.0")
+      session.presentation.sections.first?.rows.first?.detail,
+      "Version 0.9, replaced by version 1.0")
+
+    let response = await session.handler(
+      .confirm(selectedRowIDs: session.presentation.allRowIDs))
+    guard case .background(let task) = response else {
+      return XCTFail("Expected the install to run in the background")
+    }
+    XCTAssertEqual(task.routing, .shelf)
+    XCTAssertEqual(workspace.trashed, [], "nothing moves before the task runs")
+
+    let installed = await task.work()
+    XCTAssertEqual(
+      results(installed)?.first?.detail?.contains("old version moved to Trash"), true)
+    XCTAssertEqual(version(of: old), "1.0")
     XCTAssertEqual(workspace.trashed, [old, image])
+    XCTAssertEqual(workspace.launched, [old])
+    XCTAssertEqual(try stagingContents(), [])
+  }
+
+  func testCancelledReplacementKeepsTheInstalledAppAndImage() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+
+    let response = await session.handler(.cancel)
+    if case .background = response { XCTFail("Cancelling must not install") }
+    XCTAssertEqual(version(of: old), "0.9")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(workspace.launched, [])
+    XCTAssertEqual(try stagingContents(), [], "staged copy removed")
   }
 
   func testLicenseAgreementOpensTheImageInstead() async throws {
@@ -444,6 +516,28 @@ final class EasyInstallerExtensionTests: XCTestCase {
   }
 
   // MARK: Helpers
+
+  /// Runs Install App over an existing app and opens the Replace App confirmation.
+  private func replacementSession(installer: Installer, folder: URL, image: URL) async throws
+    -> ActionReviewSession
+  {
+    let completion = await EasyInstallerActionsCatalog.run(
+      image: image, installer: installer, values: values(folder, allow: false))
+    let pending = try XCTUnwrap(results(completion)?.first as? PendingReplacementItem)
+    let action = await MainActor.run {
+      EasyInstallerActionsCatalog.replaceAppAction(installer: installer)
+    }
+    let result = await action.callback(pending, nil)
+    guard case .review(let session) = result else {
+      XCTFail("Expected Tuna's confirmation")
+      throw CancellationError()
+    }
+    return session
+  }
+
+  private func version(of app: URL) -> String? {
+    Installer.infoDictionary(of: app)?["CFBundleShortVersionString"] as? String
+  }
 
   private func values(_ folder: URL, allow: Bool) -> EasyInstallerSettings.Values {
     EasyInstallerSettings.Values(

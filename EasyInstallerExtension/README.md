@@ -13,13 +13,23 @@ Select a `.dmg` file and run **Install App**. Easy Installer then works through 
 2. It copies the app to a staging folder and unmounts the image.
 3. It runs the check macOS runs: `codesign --verify --deep --strict` and
    `spctl --assess --type execute`.
-4. It moves the app to the install folder. An app already there with the same name goes to the
-   Trash first.
+4. It moves the app to the install folder.
 5. It moves the disk image to the Trash and opens the app. The app opening is your sign that the
    install finished.
 
 Apps go to the folder in the **Install apps in** setting (default `/Applications`). The install
-runs in the background, out of Tuna's shelf. If it fails, nothing opens.
+runs in the background on Tuna's shelf, which shows why an app was refused, why an image was
+opened by hand, or what went wrong.
+
+## Replace App
+
+If the install folder already has an app with the same name, nothing moves yet. The shelf shows a
+**Replace** item instead. Press Enter on it to run **Replace App**, and Tuna asks you to confirm.
+
+- **Replace:** the installed app goes to the Trash, the new one takes its place, the disk image
+  goes to the Trash, and the app opens.
+- **Cancel:** the installed app and the disk image stay where they are, and the staging copy is
+  removed.
 
 Some apps are never installed:
 
@@ -62,8 +72,8 @@ so macOS still shows its usual first-launch check.
 - Replacing an app another app manages can fail with "Operation not permitted". Allow Tuna under
   **App Management** in System Settings → Privacy & Security.
 - Easy Installer doesn't become the app that opens `.dmg` files; you run it from Tuna.
-- A cancelled or failed install removes its staging copy. A copy left behind by a crash is removed
-  by the next install once it is a day old.
+- A cancelled or failed install removes its staging copy. A copy left behind by a crash, or by a
+  **Replace** item you never confirmed, is removed by the next install once it is a day old.
 
 ## Privacy
 

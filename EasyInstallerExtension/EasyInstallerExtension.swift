@@ -19,6 +19,20 @@ public final class EasyInstallerExtension: Extension {
           type: EasyInstallerActionsCatalog.self,
           name: "Easy Installer Actions"
         )
+      ],
+      typeRegistrations: [
+        TypeRegistrationDefinition(
+          typeID: .pendingReplacement, displayName: "Pending App Replacements", inheritsFrom: [])
+      ],
+      defaultActionRankings: [
+        DefaultActionRankingDefinition(
+          typeID: .pendingReplacement,
+          actions: [
+            ActionReference(
+              catalogIdentifier: EasyInstallerActionsCatalog.identifier,
+              actionID: EasyInstallerActionsCatalog.ID.replaceApp)
+          ]
+        )
       ]
     )
   }

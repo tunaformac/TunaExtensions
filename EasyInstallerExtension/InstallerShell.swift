@@ -113,13 +113,6 @@ enum Assessment: Equatable, Sendable {
 }
 
 enum AssessmentParser {
-  /// `spctl` sources that mean only "macOS doesn't know this developer". Anything else that
-  /// `spctl` rejects is refused, so an unexpected answer never becomes an install.
-  static let unidentifiedSources: Set<String> = [
-    "Unnotarized Developer ID",
-    "no usable signature",
-  ]
-
   /// Combines `codesign --verify --deep --strict` and `spctl --assess -vv --type execute`.
   static func assessment(codesign: CLIProcessResult, spctl: CLIProcessResult) -> Assessment {
     let codesignText = (codesign.standardError + codesign.standardOutput)
@@ -139,6 +132,8 @@ enum AssessmentParser {
     if unsigned {
       return .unidentified(reason: "not signed")
     }
+    // Only these `spctl` sources mean "macOS doesn't know this developer". Anything else it
+    // rejects is refused, so an unexpected answer never becomes an install.
     switch source {
     case "Unnotarized Developer ID": return .unidentified(reason: "not notarized")
     case "no usable signature": return .unidentified(reason: "not signed")

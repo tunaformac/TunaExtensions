@@ -15,6 +15,39 @@ final class InstalledAppItem: FileSystemEntity, @unchecked Sendable {
   override var detail: String? { note ?? url.deletingLastPathComponent().path }
 }
 
+/// An app ready to replace an installed one. Nothing has moved yet: **Replace App** asks for
+/// confirmation, then installs. An item nobody acts on leaves its staging copy, which the next
+/// install removes once it is a day old.
+final class PendingReplacementItem: CatalogItem, @unchecked Sendable {
+  let prepared: PreparedInstall
+  let allowFromAnywhere: Bool
+
+  init(prepared: PreparedInstall, allowFromAnywhere: Bool) {
+    self.prepared = prepared
+    self.allowFromAnywhere = allowFromAnywhere
+    super.init(
+      id: "easyinstaller:pending:\(prepared.id)", title: "Replace \(prepared.displayName)",
+      type: .entity)
+    typeID = .pendingReplacement
+  }
+
+  override var detail: String? {
+    let installed = prepared.existingVersion.map { "version \($0)" } ?? "a copy"
+    return
+      "\(prepared.destination.deletingLastPathComponent().path) already has \(installed). Press Enter to review."
+  }
+
+  override func image(size: Int) -> NSImage? {
+    let icon = NSWorkspace.shared.icon(forFile: prepared.stagedApp.path)
+    icon.size = NSSize(width: size, height: size)
+    return icon
+  }
+}
+
+extension TypeID {
+  static let pendingReplacement = TypeID("com.tuna.type.easyinstaller.pending-replacement")
+}
+
 enum InstallerMessages {
   static func manual(_ reason: String, file: URL) -> CatalogMessageItem {
     CatalogMessageItem(
