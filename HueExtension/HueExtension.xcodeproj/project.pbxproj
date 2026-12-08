@@ -13,6 +13,7 @@
 		AAAAAAAAAAAAAAAAAAAAAAB3 /* HueAlertIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAB2; };
 		AAAAAAAAAAAAAAAAAAAAAAB6 /* HueActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAB5; };
 		AAAAAAAAAAAAAAAAAAAAAAB8 /* HueCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAB7; };
+		AAAAAAAAAAAAAAAAAAAAAAC1 /* HueBridgeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAC0; };
 		AAAAAAAAAAAAAAAAAAAAAABA /* HueItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAAB9; };
 		AAAAAAAAAAAAAAAAAAAAAABC /* HuePairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAABB; };
 		BBBBBBBBBBBBBBBBBBBB0001 /* HuePairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBB0005; };
@@ -36,6 +37,7 @@
 		AAAAAAAAAAAAAAAAAAAAAAB2 /* HueAlertIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "HueAlertIcon.png"; path = "Resources/HueAlertIcon.png"; sourceTree = "<group>"; };
 		AAAAAAAAAAAAAAAAAAAAAAB5 /* HueActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueActions.swift; sourceTree = "<group>"; };
 		AAAAAAAAAAAAAAAAAAAAAAB7 /* HueCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueCatalog.swift; sourceTree = "<group>"; };
+		AAAAAAAAAAAAAAAAAAAAAAC0 /* HueBridgeWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueBridgeWindow.swift; sourceTree = "<group>"; };
 		AAAAAAAAAAAAAAAAAAAAAAB9 /* HueItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HueItems.swift; sourceTree = "<group>"; };
 		AAAAAAAAAAAAAAAAAAAAAABB /* HuePairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuePairing.swift; sourceTree = "<group>"; };
 		BBBBBBBBBBBBBBBBBBBB0005 /* HuePairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuePairingTests.swift; sourceTree = "<group>"; };
@@ -57,6 +59,7 @@
 				AAAAAAAAAAAAAAAAAAAAAAB5 /* HueActions.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAA9 /* HueBridge.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAB7 /* HueCatalog.swift */,
+				AAAAAAAAAAAAAAAAAAAAAAC0 /* HueBridgeWindow.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAB0 /* HueConnections.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAA8 /* HueExtension.swift */,
 				AAAAAAAAAAAAAAAAAAAAAAB9 /* HueItems.swift */,
@@ -107,6 +110,7 @@
 				AAAAAAAAAAAAAAAAAAAAAAB6 /* HueActions.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAAAB /* HueBridge.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAAB8 /* HueCatalog.swift in Sources */,
+				AAAAAAAAAAAAAAAAAAAAAAC1 /* HueBridgeWindow.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAAB1 /* HueConnections.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAAAA /* HueExtension.swift in Sources */,
 				AAAAAAAAAAAAAAAAAAAAAABA /* HueItems.swift in Sources */,

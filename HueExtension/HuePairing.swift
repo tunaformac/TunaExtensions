@@ -24,57 +24,28 @@ enum HuePairing {
 
   private static func connectAutomatically() async throws -> ConnectionResult {
     let prompt = HuePairingPrompt()
-    prompt.show()
-    defer {
-      prompt.cancelPairing = nil
-      prompt.dismiss()
-    }
-    let pairing = Task { () throws -> String? in
-      let connected = Set(try HueConnections.records().keys)
-      let bridges = try await DiscoveredHueBridge.discover().filter {
-        !connected.contains($0.id.lowercased())
-      }
-      try Task.checkCancellation()
-      let choice = await prompt.choose(from: bridges)
-      try Task.checkCancellation()
-      guard let (bridge, name) = choice else { return nil }
-      let id = bridge.id.lowercased()
-      try HueConnections.requireNew(id)
-      let address = bridge.internalipaddress
-      let client = try bridge.pairingClient()
-      prompt.showPairing(for: name)
-      while true {
-        try Task.checkCancellation()
-        let key: String
-        do {
-          key = try await client.pair()
-        } catch HueError.pairingTimedOut {
-          guard await prompt.waitForRetry() else { return nil }
-          continue
+    prompt.showDiscovery()
+    do {
+      let name = try await runPairing(prompt) {
+        let connected = HueConnections.savedBridgeIDs()
+        let bridges = try await DiscoveredHueBridge.discover().filter {
+          !connected.contains($0.id.lowercased())
         }
         try Task.checkCancellation()
-        prompt.showVerification()
-        return try await HueConnections.add(address: address, id: id, key: key)
-      }
-    }
-    prompt.cancelPairing = { pairing.cancel() }
-    do {
-      let name = try await withTaskCancellationHandler {
-        try await pairing.value
-      } onCancel: {
-        pairing.cancel()
-        Task { @MainActor in prompt.dismiss() }
+        let choice = await prompt.choose(from: bridges)
+        try Task.checkCancellation()
+        guard let (bridge, name) = choice else { return nil }
+        return try await pair(
+          address: bridge.internalipaddress, id: bridge.id.lowercased(), name: name, prompt: prompt
+        )
       }
       if let name { return .connected(name) }
-      try Task.checkCancellation()
-      if prompt.refreshRequested { return .refresh }
       return .cancelled
     } catch {
       try Task.checkCancellation()
       if prompt.manual { return .switchMode }
       if prompt.refreshRequested { return .refresh }
-      if pairing.isCancelled { return .cancelled }
-      prompt.dismiss()
+      if prompt.wasCancelled { return .cancelled }
       let alert = makeHueAlert()
       alert.messageText = "Couldn’t connect to Hue Bridge"
       alert.informativeText = error.localizedDescription
@@ -91,27 +62,18 @@ enum HuePairing {
 
   private static func connectManually() async throws -> ConnectionResult {
     let alert = makeHueAlert()
-    alert.messageText = "Connect Bridge"
-    alert.informativeText = "Enter your Philips Hue bridge details and application key."
-    alert.addButton(withTitle: "Connect")
+    alert.messageText = "Enter Hue Bridge IP Address"
+    alert.informativeText = "Enter the local IPv4 address of your Philips Hue bridge."
+    alert.addButton(withTitle: "Continue")
     alert.addButton(withTitle: "Cancel")
 
     let addressField = NSTextField(string: "")
-    let idField = NSTextField(string: "")
-    let keyField = NSSecureTextField(string: "")
-    let fields: [(String, NSTextField)] = [
-      ("Bridge address", addressField), ("Bridge ID", idField), ("Application key", keyField),
-    ]
-    let form = NSStackView()
+    let label = NSTextField(labelWithString: "Bridge IP address")
+    addressField.setAccessibilityLabel(label.stringValue)
+    addressField.widthAnchor.constraint(equalToConstant: 320).isActive = true
+    let form = NSStackView(views: [label, addressField])
     form.orientation = .vertical
     form.alignment = .leading
-    for (title, field) in fields {
-      let label = NSTextField(labelWithString: title)
-      field.setAccessibilityLabel(title)
-      form.addArrangedSubview(label)
-      form.addArrangedSubview(field)
-      field.widthAnchor.constraint(equalToConstant: 320).isActive = true
-    }
     let link = NSButton(
       title: "Connect automatically", target: nil, action: nil
     )
@@ -126,11 +88,59 @@ enum HuePairing {
     if response == .stop { return .switchMode }
     guard response == .alertFirstButtonReturn else { return .cancelled }
 
-    let name = try await HueConnections.add(
-      address: addressField.stringValue, id: idField.stringValue,
-      key: keyField.stringValue
-    )
-    return .connected(name)
+    let address = addressField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    let prompt = HuePairingPrompt()
+    prompt.showLookup()
+    do {
+      let name = try await runPairing(prompt) {
+        let bridge = try await HueBridge.identify(address: address)
+        return try await pair(address: address, id: bridge.id, name: bridge.name, prompt: prompt)
+      }
+      return name.map(ConnectionResult.connected) ?? .cancelled
+    } catch {
+      try Task.checkCancellation()
+      if prompt.wasCancelled { return .cancelled }
+      throw error
+    }
+  }
+
+  private static func runPairing(
+    _ prompt: HuePairingPrompt, operation: @escaping @MainActor () async throws -> String?
+  ) async throws -> String? {
+    let pairing = Task { try await operation() }
+    prompt.cancelPairing = { pairing.cancel() }
+    defer {
+      prompt.cancelPairing = nil
+      prompt.dismiss()
+    }
+    return try await withTaskCancellationHandler {
+      try await pairing.value
+    } onCancel: {
+      pairing.cancel()
+      Task { @MainActor in prompt.dismiss() }
+    }
+  }
+
+  private static func pair(
+    address: String, id: String, name: String, prompt: HuePairingPrompt
+  ) async throws -> String? {
+    try Task.checkCancellation()
+    try HueConnections.requireNew(id)
+    let client = try HueBridge(address: address, id: id)
+    prompt.showPairing(for: name)
+    while true {
+      try Task.checkCancellation()
+      let key: String
+      do {
+        key = try await client.pair()
+      } catch HueError.pairingTimedOut {
+        guard await prompt.waitForRetry() else { return nil }
+        continue
+      }
+      try Task.checkCancellation()
+      prompt.showVerification()
+      return try await HueConnections.add(address: address, id: id, key: key)
+    }
   }
 
   static func showConnectionConfirmation(for name: String) async throws {
@@ -156,19 +166,13 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   private var names: [Int: String] = [:]
   private var selection: CheckedContinuation<(DiscoveredHueBridge, String)?, Never>?
   private var retry: CheckedContinuation<Bool, Never>?
+  private(set) var wasCancelled = false
   private(set) var manual = false
   private(set) var refreshRequested = false
   var cancelPairing: (() -> Void)?
 
-  func show() {
+  func showDiscovery() {
     alert.messageText = "Add Hue Bridge"
-    primary.target = self
-    primary.action = #selector(connectPressed)
-    primary.isEnabled = false
-    let cancel = alert.addButton(withTitle: "Cancel")
-    cancel.target = self
-    cancel.action = #selector(cancelPressed)
-    cancel.keyEquivalent = "\u{1b}"
     let scroll = NSScrollView()
     scroll.hasVerticalScroller = true
     scroll.borderType = .lineBorder
@@ -198,6 +202,24 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
       scroll.heightAnchor.constraint(equalToConstant: 124),
       controls.widthAnchor.constraint(equalTo: message.widthAnchor),
     ])
+    show(content)
+  }
+
+  func showLookup() {
+    alert.messageText = "Checking Hue bridge…"
+    let label = NSTextField(labelWithString: "Verifying the bridge at the supplied IP address.")
+    primary.isHidden = true
+    show(label)
+  }
+
+  private func show(_ content: NSView) {
+    primary.target = self
+    primary.action = #selector(connectPressed)
+    primary.isEnabled = false
+    let cancel = alert.addButton(withTitle: "Cancel")
+    cancel.target = self
+    cancel.action = #selector(cancelPressed)
+    cancel.keyEquivalent = "\u{1b}"
     accessory.setFrameSize(content.fittingSize)
     replaceAccessoryContent(with: content)
     alert.accessoryView = accessory
@@ -318,10 +340,7 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   func numberOfRows(in tableView: NSTableView) -> Int { bridges.count }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    let bridge = bridges[row]
-    let label = NSTextField(labelWithString: "\(name(for: row)) · \(bridge.internalipaddress)")
-    label.lineBreakMode = .byTruncatingMiddle
-    return label
+    hueBridgeListCell("\(name(for: row)) · \(bridges[row].internalipaddress)")
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
@@ -342,6 +361,7 @@ private final class HuePairingPrompt: NSObject, NSTableViewDataSource, NSTableVi
   }
 
   @objc private func cancelPressed() {
+    wasCancelled = true
     cancelPairing?()
     dismiss()
   }
@@ -487,6 +507,23 @@ private final class HueAlertPresentation: NSObject, NSWindowDelegate {
     alert.window.orderOut(nil)
     pending.resume(returning: result)
   }
+}
+
+/// A bridge list row whose label is vertically centered in the table row.
+@MainActor
+func hueBridgeListCell(_ text: String) -> NSView {
+  let cell = NSTableCellView()
+  let label = NSTextField(labelWithString: text)
+  label.lineBreakMode = .byTruncatingMiddle
+  label.translatesAutoresizingMaskIntoConstraints = false
+  cell.addSubview(label)
+  cell.textField = label
+  NSLayoutConstraint.activate([
+    label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
+    label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+    label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+  ])
+  return cell
 }
 
 @MainActor

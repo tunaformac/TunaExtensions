@@ -4,13 +4,9 @@ Control Philips Hue rooms and zones from the [Tuna launcher](https://tunaformac.
 
 ## Connect your first Hue Bridge
 
-Install **Hue Control** from the Tuna Store. You’ll need macOS 15 or later, Tuna 0.113 or later, and a Philips Hue Bridge on the same network as your Mac. To install a development build, run `./scripts/tuna-extension install --scheme HueExtension --restart` from the TunaExtensions root.
+Install **Hue Control** from the Tuna Store. You’ll need macOS 15 or later, Tuna 0.113 or later, and a Philips Hue Bridge on the same network as your Mac.
 
-If you used the earlier standalone build, connect your bridges again after installing this extension.
-
-1. In Tuna, search for **Hue** and choose **Connect First Hue Bridge**. If the command is missing, open Tuna’s **Sources** settings and set **Hue Groups → In global search** to **All**.
-
-   <img src="../media/screenshots/hue/01-find-hue-command-light.png" alt="Connect First Hue Bridge selected in Tuna search" width="480">
+1. In Tuna, search for **Connect First Hue Bridge** and press **Return**.
 
 2. Select your bridge and choose **Continue**. When prompted, press the physical link button on that bridge. You have about 90 seconds. If the prompt times out, choose **Try Again**.
 
@@ -21,9 +17,9 @@ If you used the earlier standalone build, connect your bridges again after insta
 
    <img src="../media/screenshots/hue/04-bridge-connected-light.png" alt="Tuna confirms the Hue Bridge is connected" width="320">
 
-## Turn a room on or off
+## Turn a room or zone on or off
 
-1. Search for the room by name in Tuna and select the **Hue Room** result.
+1. Search by name in Tuna and select the **Hue Room** or **Hue Zone** result.
 2. Press **Return** to use the suggested action. Tuna suggests **Turn Off** for a group that's on and **Turn On** for a group that's off. Press **Tab** to choose either action directly.
 
    <img src="../media/screenshots/hue/05-turn-on-light.png" alt="Bedroom selected in Tuna with the Turn On action" width="360">
@@ -31,7 +27,10 @@ If you used the earlier standalone build, connect your bridges again after insta
 
 ## Manage bridges
 
-To add a bridge when automatic discovery fails, choose **Connect manually…** and provide its local address, ID, and application key. Use **Manage Hue Bridges** to disconnect a bridge. To refresh the reachability of a room or zone shown as offline, select it and choose **Check Connection**.
+- Find **Add Hue Bridge**, **Manage Hue Bridges**, and **Verify Hue Bridge** in Tuna search when available. You can also search for **Hue Bridges** and press **Right Arrow** to browse the available commands. Use **In global search** in Tuna’s Sources settings to choose **All** or keep the commands inside **Hue Bridges** with **None**.
+- Run **Manage Hue Bridges** to open the Hue Bridges window, where you can rename or remove a bridge, or to change its address. **Test Connection** checks the entered address directly. Both the Hue Bridges window and **Tuna Settings → Sources → Hue Control → Connections** use the same saved connections.
+- To use an existing application key, choose **Add Bridge** in Connections. Enter the bridge address, full Bridge ID, and key, then browse **Hue Bridges**, run **Verify Hue Bridge**, and confirm the bridge shown.
+- If a room or zone appears offline, select it and choose **Check Connection** to check whether its lights are reachable again.
 
 ## Privacy
 
@@ -39,6 +38,16 @@ macOS may ask to give Tuna access to your local network so the extension can rea
 
 - **Bridge discovery** contacts Philips Hue at `https://discovery.meethue.com` to find bridge IDs and local addresses. The extension may contact the same service to find a bridge after its saved address stops responding.
 - **Bridge access** uses local HTTPS to pair, read room and zone names and light status, and send on/off commands. Only your bridge receives the application key. Room and zone names stay on your local network.
-- **Local storage** keeps each bridge’s application key in macOS Keychain and its name, ID, and address in local settings. **Manage Hue Bridges → Disconnect** removes the saved connection and its key from your Mac.
+- **Local storage** keeps each bridge’s application key in macOS Keychain and its name, ID, and address in local settings. Removing a connection in Tuna Settings removes its saved key from your Mac.
 
 The extension includes no analytics or advertising.
+
+## FAQ
+
+### What if Tuna can’t find my bridge?
+
+Check that your bridge is powered on and on the same network as your Mac. Choose **Connect manually…**, enter the bridge’s local IPv4 address, and press its physical link button when prompted.
+
+### Do I need to reconnect my bridges if I used the standalone build?
+
+Yes. After installing Hue Control from the Tuna Store, follow the [bridge setup steps](#connect-your-first-hue-bridge) to reconnect your bridges.
