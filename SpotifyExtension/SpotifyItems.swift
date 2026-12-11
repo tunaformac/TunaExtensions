@@ -52,7 +52,7 @@ struct SpotifyURI: Equatable, Sendable {
 }
 
 class SpotifyItem: CatalogEntity, TextValueProviding, CatalogAsyncPreviewProviding,
-  @unchecked Sendable
+  CatalogTrailingAccessoryProviding, @unchecked Sendable
 {
   let resource: SpotifyResource
   let catalogIdentifier: String
@@ -79,6 +79,9 @@ class SpotifyItem: CatalogEntity, TextValueProviding, CatalogAsyncPreviewProvidi
   override var detail: String? { resource.subtitle }
 
   override var searchText: String { "\(resource.title) \(resource.subtitle)" }
+
+  var trailingAccessoryImage: NSImage? { SpotifyAttribution.icon }
+  var trailingAccessoryAccessibilityLabel: String { SpotifyAttribution.label }
 
   override func preview(maxDimension: CGFloat) -> CatalogItemPreview {
     .systemSymbol(Self.symbol(for: resource.kind), tintColor: .systemGreen)
@@ -156,7 +159,7 @@ final class SpotifyDeviceItem: CatalogEntity, @unchecked Sendable {
 }
 
 final class SpotifyNowPlayingItem: CatalogEntity, TextValueProviding, CatalogAsyncPreviewProviding,
-  @unchecked Sendable
+  CatalogTrailingAccessoryProviding, @unchecked Sendable
 {
   static let identifier = "spotify.now-playing"
   let nowPlaying: SpotifyNowPlaying
@@ -171,6 +174,9 @@ final class SpotifyNowPlayingItem: CatalogEntity, TextValueProviding, CatalogAsy
   }
 
   var textValue: String { [nowPlaying.title, nowPlaying.artist].joined(separator: " — ") }
+
+  var trailingAccessoryImage: NSImage? { SpotifyAttribution.icon }
+  var trailingAccessoryAccessibilityLabel: String { SpotifyAttribution.label }
 
   /// The playing track as a Web API resource, for Save to Library. Nil for ads and local files.
   var resource: SpotifyResource? {
@@ -207,6 +213,17 @@ final class SpotifyNowPlayingItem: CatalogEntity, TextValueProviding, CatalogAsy
     guard let url = nowPlaying.artworkURL else { return nil }
     return await SpotifyArtworkLoader.shared.preview(for: url, maxDimension: maxDimension)
   }
+}
+
+/// Spotify requires its logo with anything it supplies (titles, artists, cover art) and forbids
+/// putting it on cover art, so Spotify items show the official icon (Spotify's 2024 green icon,
+/// unmodified) as a trailing accessory beside the row, apart from the artwork.
+enum SpotifyAttribution {
+  static let label = "Spotify"
+
+  /// Loaded once: Tuna reads the accessory on every redraw.
+  static let icon: NSImage? = Bundle(for: SpotifyExtension.self)
+    .image(forResource: "Spotify_Primary_Logo_RGB_Green")
 }
 
 actor SpotifyArtworkLoader {

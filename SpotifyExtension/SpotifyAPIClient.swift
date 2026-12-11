@@ -1,7 +1,7 @@
 import Foundation
 
 struct SpotifyResource: Sendable {
-  enum Kind: String, Sendable {
+  enum Kind: String, CaseIterable, Sendable {
     case track
     case album
     case artist

@@ -33,6 +33,15 @@ it under the app's **User Management** first (up to five).
 Sign-ins last six months; Tuna then asks you to sign in again. **Sign Out of Spotify** removes the
 tokens. Changing the client ID signs you out.
 
+## Attribution
+
+Everything Spotify supplies (search results, library items, Now Playing) shows Spotify's official
+icon and opens its page on Spotify with **Open in Spotify**, per Spotify's
+[design guidelines](https://developer.spotify.com/documentation/design). Spotify doesn't allow its
+logo on cover art, so the icon sits at the end of the row, apart from the artwork.
+`Resources/Spotify_Primary_Logo_RGB_Green.png` is Spotify's 2024 icon, unmodified. Tuna versions
+before TunaKit 1.25 show the cover art without the icon.
+
 ## Privacy
 
 Tuna signs in with Authorization Code + PKCE, so there is no client secret. During sign-in it

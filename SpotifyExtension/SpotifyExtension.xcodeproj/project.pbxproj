@@ -19,6 +19,7 @@
 		B00000000000000000000008 /* SpotifyExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000008 /* SpotifyExtensionTests.swift */; };
 		DD8BA524B3EB7B38AE4DA0AD /* TunaSpotify.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C8A601D9ECA6E3A372DE7CE8 /* TunaSpotify.framework */; };
 		FB336C65005BFAABF2A547B6 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 32E6D2EBD17720CC4DC9CB0F /* Cocoa.framework */; };
+		B0000000000000000000000B /* Spotify_Primary_Logo_RGB_Green.png in Resources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000000B /* Spotify_Primary_Logo_RGB_Green.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +47,7 @@
 		8C114AA1E9D5BFE3A30AF882 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C8A601D9ECA6E3A372DE7CE8 /* TunaSpotify.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = TunaSpotify.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		EE12F422D8060E655ADB863A /* SpotifyExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpotifyExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000000B /* Spotify_Primary_Logo_RGB_Green.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = Spotify_Primary_Logo_RGB_Green.png; path = Resources/Spotify_Primary_Logo_RGB_Green.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,6 +109,7 @@
 				F0000000000000000000000A /* SpotifyLoopbackReceiver.swift */,
 				F00000000000000000000009 /* SpotifyAuth.swift */,
 				8C114AA1E9D5BFE3A30AF882 /* Info.plist */,
+				F0000000000000000000000B /* Spotify_Primary_Logo_RGB_Green.png */,
 			);
 			path = .;
 			sourceTree = "<group>";
@@ -204,6 +207,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B0000000000000000000000B /* Spotify_Primary_Logo_RGB_Green.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -389,7 +393,7 @@
 			repositoryURL = "https://github.com/tunaformac/TunaKit";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 1.22.0;
+				minimumVersion = 1.25.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

@@ -10,6 +10,10 @@
   refresh on your Mac with no Tuna server involved. Earlier Spotify connections need a new sign-in.
 - Save to Library works on Now Playing once you're signed in.
 - Without the Spotify app, Play starts playback on your active Spotify device.
+- Spotify results, library items, and Now Playing show the Spotify icon at the end of their row,
+  beside the cover art, as Spotify's attribution rules require (on Tuna with TunaKit 1.25 or
+  later). Each one links back to its page on Spotify through Open in Spotify. The extension's icon
+  is now Spotify's official icon.
 - Requires Tuna 0.96 / TunaKit 1.22.0.
 
 ## 0.1.0

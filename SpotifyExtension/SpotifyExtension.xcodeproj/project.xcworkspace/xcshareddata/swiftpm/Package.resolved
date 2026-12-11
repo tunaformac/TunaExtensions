@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tunaformac/TunaKit",
       "state" : {
-        "revision" : "f601e0096b856aac3d8896187f3a433e97da6649",
-        "version" : "1.22.0"
+        "revision" : "c156a420477b5d2940fe0d46344fe4a18e22ed7a",
+        "version" : "1.25.0"
       }
     }
   ],

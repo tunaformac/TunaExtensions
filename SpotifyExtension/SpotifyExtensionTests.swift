@@ -76,6 +76,43 @@ struct SpotifyExtensionTests {
     #expect(!(SpotifyItem.make(publicPlaylist, catalogIdentifier: "test") is SpotifyCollectionItem))
   }
 
+  @Test func spotifyContentCarriesTheSpotifyIconAndLinksBack() throws {
+    #expect(SpotifyAttribution.icon != nil)
+    let artwork = URL(string: "https://i.scdn.co/image/cover")!
+    let resources = SpotifyResource.Kind.allCases.map { kind in
+      SpotifyResource(
+        kind: kind, id: "id1", title: "Title", subtitle: "Artist",
+        uri: "spotify:\(kind.rawValue):id1",
+        externalURL: URL(string: "https://open.spotify.com/\(kind.rawValue)/id1")!,
+        artworkURL: artwork, isSaved: nil, isBrowsable: kind != .track, canModifyPlaylist: true)
+    }
+    let nowPlaying = SpotifyNowPlayingItem(
+      nowPlaying: SpotifyNowPlaying(
+        state: .playing, uri: "spotify:track:id1", title: "Song", artist: "Artist",
+        album: "Album", artworkURL: artwork))
+    let items: [CatalogEntity] =
+      resources.map { SpotifyItem.make($0, catalogIdentifier: "test") } + [nowPlaying]
+
+    for item in items {
+      let attributed = try #require(item as? CatalogTrailingAccessoryProviding)
+      #expect(attributed.trailingAccessoryImage === SpotifyAttribution.icon)
+      #expect(attributed.trailingAccessoryAccessibilityLabel == "Spotify")
+      #expect(item is CatalogAsyncPreviewProviding, "Cover art stays the item image")
+      let url = try #require(item.path.flatMap(URL.init(string:)))
+      #expect(url.host == "open.spotify.com")
+      #expect(SpotifyActions.spotifyURI(of: item) != nil)
+    }
+  }
+
+  @Test func itemsWithoutSpotifyContentCarryNoSpotifyIcon() {
+    let device = SpotifyDeviceItem(
+      device: SpotifyDevice(id: "d", name: "Mac", type: "Computer", isActive: true, isRestricted: false))
+    let others: [CatalogItem] =
+      [device, SpotifyCatalogSupport.setupItem(), SpotifyCatalogSupport.signInItem(.missingConnection)]
+      + SpotifyLibraryCatalog.sections(catalogIdentifier: "test")
+    #expect(others.allSatisfy { !($0 is CatalogTrailingAccessoryProviding) })
+  }
+
   // MARK: Local controls
 
   @Test func transportCommandsMapToSpotifyScripts() throws {
