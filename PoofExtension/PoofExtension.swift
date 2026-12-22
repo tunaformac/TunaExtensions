@@ -3,6 +3,8 @@ import TunaKit
 
 @objc(PoofExtension)
 public final class PoofExtension: Extension {
+  nonisolated static let bundleID = "com.brnbw.Poof"
+
   public override var declaration: ExtensionDeclaration? {
     ExtensionDeclaration(
       metadata: ExtensionMetadata(
@@ -49,7 +51,7 @@ public final class PoofExtension: Extension {
       ],
       appBrowseEnrichments: [
         AppBrowseEnrichmentDefinition(
-          bundleIdentifiers: ["com.brnbw.Poof"],
+          bundleIdentifiers: [Self.bundleID],
           entries: [
             AppBrowseEnrichmentEntryDefinition(
               catalogIdentifier: "poof.snippets.search",
@@ -57,6 +59,10 @@ public final class PoofExtension: Extension {
             )
           ]
         )
+      ],
+      appActionEnrichments: [
+        AppActionEnrichmentDefinition(
+          bundleIdentifiers: [Self.bundleID], catalogIdentifiers: ["poof.actions"])
       ]
     )
   }

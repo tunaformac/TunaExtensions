@@ -107,7 +107,50 @@ public final class PoofActionsCatalog: ActionCatalog {
     openLibrary.systemSymbolName = "folder"
     openLibrary.executionPolicy = .dismiss
 
-    return [edit, delete, create, openLibrary]
+    return [edit, delete, create, openLibrary, reloadAction()]
+  }
+
+  static func reloadAction(
+    open: @escaping @MainActor (URL, URL, NSWorkspace.OpenConfiguration) async throws -> Void = {
+      url, app, configuration in
+      _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+    }
+  ) -> PredicateAwareAction {
+    let reload = PredicateAwareAction(id: "reload-snippets", title: "Reload Snippets") { subject, _ in
+      guard let app = poofApplication(subject),
+        let info = CFBundleCopyInfoDictionaryForURL(app as CFURL) as? [String: Any],
+        info["CFBundleIdentifier"] as? String == PoofExtension.bundleID
+      else { return .failure("Poof not found. Install Poof and try again.") }
+
+      let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
+      let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+      guard schemes.contains(where: { $0.lowercased() == "poof" }) else {
+        return .failure("Update Poof to reload snippets from Tuna.")
+      }
+
+      let configuration = NSWorkspace.OpenConfiguration()
+      configuration.activates = false
+      do {
+        try await open(URL(string: "poof://reload-snippets")!, app, configuration)
+        NotificationCenter.default.post(name: .poofSnippetsChanged, object: nil)
+        return .success
+      } catch {
+        return .failure("Couldn’t send the reload request to Poof: \(error.localizedDescription)")
+      }
+    }
+    reload.supportedSubjectTypes = [.application]
+    reload.subjectPredicate = { poofApplication($0) != nil }
+    reload.systemSymbolName = "arrow.clockwise"
+    reload.executionPolicy = .dismiss
+    return reload
+  }
+
+  nonisolated private static func poofApplication(_ subject: CatalogItem?) -> URL? {
+    guard let entity = subject as? CatalogEntity, let path = entity.path,
+      TypeRegistry.shared.inherits(entity.typeID, from: .application),
+      let bundle = Bundle(path: path), bundle.bundleIdentifier == PoofExtension.bundleID
+    else { return nil }
+    return bundle.bundleURL
   }
 }
 

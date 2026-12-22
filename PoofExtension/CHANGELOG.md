@@ -1,5 +1,9 @@
 # Poof Extension Changelog
 
+## Unreleased
+
+- Select Poof and run **Reload Snippets** without showing its menu bar icon. Requires a version of Poof that supports `poof://reload-snippets`.
+
 ## 0.3
 
 - Compatibility updates; requires Tuna 0.96 / TunaKit 1.22.0.

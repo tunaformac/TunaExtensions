@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TunaKit
 import XCTest
@@ -170,6 +171,10 @@ final class PoofExtensionTests: XCTestCase {
       $0.typeID == .poofSnippet
     }))
     XCTAssertEqual(registration.inheritsFrom, [.textSnippet])
+    let actions = try XCTUnwrap(declaration.appActionEnrichments.only)
+    XCTAssertEqual(actions.bundleIdentifiers, ["com.brnbw.Poof"])
+    XCTAssertEqual(actions.catalogIdentifiers, ["poof.actions"])
+    XCTAssertTrue(actions.preferredActions.isEmpty)
     let enrichment = try XCTUnwrap(declaration.appBrowseEnrichments.only)
     XCTAssertEqual(enrichment.bundleIdentifiers, ["com.brnbw.Poof"])
     XCTAssertEqual(enrichment.entries.only?.catalogIdentifier, "poof.snippets.search")
@@ -179,13 +184,73 @@ final class PoofExtensionTests: XCTestCase {
     )
   }
 
+  private func application(id: String = "com.brnbw.Poof", schemes: [String]) throws -> CatalogEntity {
+    let app = directory.appending(path: UUID().uuidString + ".app", directoryHint: .isDirectory)
+    let contents = app.appending(path: "Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    let info: [String: Any] = [
+      "CFBundleIdentifier": id, "CFBundlePackageType": "APPL",
+      "CFBundleURLTypes": [["CFBundleURLSchemes": schemes]],
+    ]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+      .write(to: contents.appending(path: "Info.plist"))
+    let item = CatalogEntity(id: app.path, title: "Poof", path: app.path)
+    item.typeID = .application
+    return item
+  }
+
+  func testReloadTargetsSelectedPoofInBackgroundAndRefreshesAfterDelivery() async throws {
+    let app = try application(schemes: ["poof"])
+    let catalog = PoofCatalog(identifier: "poof.snippets", configDirectory: directory)
+    var events: [String] = []
+    catalog.rescanHandler = { events.append("refresh") }
+    let reload = PoofActionsCatalog.reloadAction { url, destination, configuration in
+      XCTAssertEqual(url.absoluteString, "poof://reload-snippets")
+      XCTAssertEqual(destination.path, app.path)
+      XCTAssertFalse(configuration.activates)
+      events.append("send")
+    }
+    XCTAssertEqual(reload.title, "Reload Snippets")
+    XCTAssertEqual(reload.supportedSubjectTypes, [.application])
+    XCTAssertEqual(reload.targetRequirement, .none)
+    XCTAssertEqual(reload.subjectPredicate?(app), true)
+    guard case .success = await reload.callback(app, nil) else { return XCTFail("Expected delivery") }
+    XCTAssertEqual(events, ["send", "refresh"])
+  }
+
+  func testReloadRejectsOtherMissingAndOlderAppsAndHandlesDeliveryFailure() async throws {
+    let catalog = PoofCatalog(identifier: "poof.snippets", configDirectory: directory)
+    catalog.rescanHandler = { XCTFail("Failed requests must not refresh") }
+    var attempts = 0
+    let reload = PoofActionsCatalog.reloadAction { _, _, _ in
+      attempts += 1
+      throw CocoaError(.fileReadUnknown)
+    }
+    let other = try application(id: "test.Other", schemes: ["poof"])
+    let missing = try application(schemes: ["poof"])
+    try FileManager.default.removeItem(atPath: XCTUnwrap(missing.path))
+    XCTAssertEqual(reload.subjectPredicate?(other), false)
+    for item in [other, missing] {
+      guard case .failure = await reload.callback(item, nil) else { return XCTFail("Expected failure") }
+    }
+    let old = try application(schemes: ["other"])
+    guard case .failure(let message) = await reload.callback(old, nil) else {
+      return XCTFail("Expected update guidance")
+    }
+    XCTAssertEqual(message?.contains("Update Poof"), true)
+    XCTAssertEqual(attempts, 0)
+    let app = try application(schemes: ["poof"])
+    guard case .failure = await reload.callback(app, nil) else { return XCTFail("Expected failure") }
+    XCTAssertEqual(attempts, 1)
+  }
+
   func testActionsUseTargetsAndEllipsesConsistently() {
     let catalog = PoofActionsCatalog(
       definition: ActionCatalogDefinition(identifier: "poof.actions", name: "Poof Actions")
     )
 
     XCTAssertEqual(Set(catalog.actions.map(\.id)), [
-      "create-snippet", "delete-snippet", "edit-snippet", "open-library",
+      "create-snippet", "delete-snippet", "edit-snippet", "open-library", "reload-snippets",
     ])
     let create = catalog.actions.first(where: { $0.id == "create-snippet" })
     XCTAssertEqual(create?.title, "Create Snippet")
