@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Select Poof and run **Reload Snippets** without showing its menu bar icon. Requires a version of Poof that supports `poof://reload-snippets`.
+- Select Poof and run **Reload Snippets** without opening Poof’s menu. Requires a version of Poof that supports `poof://reload-snippets`.
 
 ## 0.3
 

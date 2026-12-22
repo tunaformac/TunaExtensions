@@ -210,6 +210,7 @@ final class PoofExtensionTests: XCTestCase {
       XCTAssertFalse(configuration.activates)
       events.append("send")
     }
+    XCTAssertEqual(reload.executionPolicy, .resultDriven)
     XCTAssertEqual(reload.title, "Reload Snippets")
     XCTAssertEqual(reload.supportedSubjectTypes, [.application])
     XCTAssertEqual(reload.targetRequirement, .none)
@@ -218,7 +219,19 @@ final class PoofExtensionTests: XCTestCase {
     XCTAssertEqual(events, ["send", "refresh"])
   }
 
-  func testReloadRejectsOtherMissingAndOlderAppsAndHandlesDeliveryFailure() async throws {
+  private func visibleGuidance(_ result: ActionResult) -> TextSnippetItem? {
+    guard case .results(let items) = result else { return nil }
+    return items.only as? TextSnippetItem
+  }
+
+  func testOlderPoofShowsUpdateGuidanceWithoutLaunching() async throws {
+    let reload = PoofActionsCatalog.reloadAction { _, _, _ in XCTFail("Unexpected launch") }
+    let old = try application(schemes: ["other"])
+    let result = await reload.callback(old, nil)
+    XCTAssertEqual(visibleGuidance(result)?.title, "Update Poof to reload snippets from Tuna.")
+  }
+
+  func testReloadRejectsOtherAndMissingAppsAndShowsDeliveryFailure() async throws {
     let catalog = PoofCatalog(identifier: "poof.snippets", configDirectory: directory)
     catalog.rescanHandler = { XCTFail("Failed requests must not refresh") }
     var attempts = 0
@@ -231,16 +244,15 @@ final class PoofExtensionTests: XCTestCase {
     try FileManager.default.removeItem(atPath: XCTUnwrap(missing.path))
     XCTAssertEqual(reload.subjectPredicate?(other), false)
     for item in [other, missing] {
-      guard case .failure = await reload.callback(item, nil) else { return XCTFail("Expected failure") }
+      let result = await reload.callback(item, nil)
+      XCTAssertEqual(visibleGuidance(result)?.title, "Poof not found. Install Poof and try again.")
     }
-    let old = try application(schemes: ["other"])
-    guard case .failure(let message) = await reload.callback(old, nil) else {
-      return XCTFail("Expected update guidance")
-    }
-    XCTAssertEqual(message?.contains("Update Poof"), true)
     XCTAssertEqual(attempts, 0)
     let app = try application(schemes: ["poof"])
-    guard case .failure = await reload.callback(app, nil) else { return XCTFail("Expected failure") }
+    let result = await reload.callback(app, nil)
+    let guidance = try XCTUnwrap(visibleGuidance(result))
+    XCTAssertEqual(guidance.title, "Couldn’t send the reload request. Open Poof and try again.")
+    XCTAssertTrue(guidance.text.contains(CocoaError(.fileReadUnknown).localizedDescription))
     XCTAssertEqual(attempts, 1)
   }
 

@@ -116,16 +116,21 @@ public final class PoofActionsCatalog: ActionCatalog {
       _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
     }
   ) -> PredicateAwareAction {
+    // Tuna logs ordinary action failures without displaying their messages.
+    func guidance(_ message: String) -> ActionResult {
+      .results([TextSnippetItem(text: message)])
+    }
+
     let reload = PredicateAwareAction(id: "reload-snippets", title: "Reload Snippets") { subject, _ in
       guard let app = poofApplication(subject),
         let info = CFBundleCopyInfoDictionaryForURL(app as CFURL) as? [String: Any],
         info["CFBundleIdentifier"] as? String == PoofExtension.bundleID
-      else { return .failure("Poof not found. Install Poof and try again.") }
+      else { return guidance("Poof not found. Install Poof and try again.") }
 
       let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
       let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
       guard schemes.contains(where: { $0.lowercased() == "poof" }) else {
-        return .failure("Update Poof to reload snippets from Tuna.")
+        return guidance("Update Poof to reload snippets from Tuna.")
       }
 
       let configuration = NSWorkspace.OpenConfiguration()
@@ -135,13 +140,13 @@ public final class PoofActionsCatalog: ActionCatalog {
         NotificationCenter.default.post(name: .poofSnippetsChanged, object: nil)
         return .success
       } catch {
-        return .failure("Couldn’t send the reload request to Poof: \(error.localizedDescription)")
+        return guidance("Couldn’t send the reload request. Open Poof and try again.\n\(error.localizedDescription)")
       }
     }
     reload.supportedSubjectTypes = [.application]
     reload.subjectPredicate = { poofApplication($0) != nil }
     reload.systemSymbolName = "arrow.clockwise"
-    reload.executionPolicy = .dismiss
+    reload.executionPolicy = .resultDriven
     return reload
   }
 
