@@ -297,6 +297,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
     XCTAssertEqual(workspace.trashed, [])
     XCTAssertEqual(workspace.launched, [])
+    XCTAssertFalse(shell.calls.contains { $0.hasPrefix("ditto") }, "stops before copying")
     XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil detach") })
     XCTAssertEqual(try stagingContents(), [])
   }

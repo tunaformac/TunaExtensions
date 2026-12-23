@@ -7,14 +7,25 @@ protocol InstallerShell: Sendable {
     -> CLIProcessResult
 }
 
+/// Uses `runSync` on a background queue: the async `CLIProcessRunner.run` has a different signature in
+/// TunaKit 1.25, so an extension built against 1.22 that calls it doesn't load there. A tool that has
+/// started runs to its end or its timeout; `Installer` checks for cancellation between tools.
 struct LiveInstallerShell: InstallerShell {
   func run(_ executable: String, _ arguments: [String], timeout: TimeInterval) async throws
     -> CLIProcessResult
   {
-    try await CLIProcessRunner.run(
-      // Empty input, so a tool that unexpectedly asks a question reads end-of-file and stops.
-      CLIProcessRequest(
-        executablePath: executable, arguments: arguments, standardInput: Data(), timeout: timeout))
+    try await withCheckedThrowingContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async {
+        continuation.resume(
+          with: Result {
+            try CLIProcessRunner.runSync(
+              // Empty input, so a tool that unexpectedly asks a question reads end-of-file and stops.
+              CLIProcessRequest(
+                executablePath: executable, arguments: arguments, standardInput: Data(),
+                timeout: timeout))
+          })
+      }
+    }
   }
 }
 

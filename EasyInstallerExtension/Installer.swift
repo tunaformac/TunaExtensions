@@ -239,6 +239,7 @@ struct Installer: Sendable {
     case .installApp(let app):
       var staging: URL?
       do {
+        try Task.checkCancellation()
         let folder = try makeStagingDirectory()
         staging = folder
         let staged = folder.appendingPathComponent(app.lastPathComponent, isDirectory: true)

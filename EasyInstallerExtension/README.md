@@ -77,6 +77,7 @@ so macOS still shows its usual first-launch check.
 - Replacing an app another app manages can fail with "Operation not permitted". Allow Tuna under
   **App Management** in System Settings → Privacy & Security.
 - Easy Installer doesn't become the app that opens `.dmg` files; you run it from Tuna.
+- Cancelling takes effect when the step in progress finishes, such as copying a large app.
 - A cancelled or failed install removes its staging copy. A copy left behind by a crash, or by a
   **Replace** item you never confirmed, is removed by the next install once it is a day old.
 
