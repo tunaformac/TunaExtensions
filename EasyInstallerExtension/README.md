@@ -31,6 +31,11 @@ If the install folder already has an app with the same name, nothing moves yet. 
 - **Cancel:** the installed app and the disk image stay where they are, and the staging copy is
   removed.
 
+Your confirmation covers only the copy you reviewed. If the installed app was updated, swapped or
+removed in the meantime, or an app appeared where there was none, Easy Installer stops without
+moving anything. Run **Install App** again to review what is there now. If a different file has
+taken the disk image's place, the app still installs and that file is kept.
+
 Some apps are never installed:
 
 - **Damaged apps:** the signature doesn't verify.

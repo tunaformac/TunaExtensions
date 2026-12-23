@@ -72,6 +72,7 @@ enum InstallerMessages {
     case .destinationNotWritable: return "destinationNotWritable"
     case .replaceFailed: return "replaceFailed"
     case .moveFailed: return "moveFailed"
+    case .destinationChanged: return "destinationChanged"
     }
   }
 
@@ -88,6 +89,9 @@ enum InstallerMessages {
       parts.append("unidentified developer allowed")
     }
     if result.trashedSource { parts.append("\(prepared.source.lastPathComponent) moved to Trash") }
+    if result.sourceChanged {
+      parts.append("\(prepared.source.lastPathComponent) changed since, so it was kept")
+    }
     return parts.joined(separator: " · ")
   }
 }

@@ -382,6 +382,89 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(try stagingContents(), [], "staged copy removed")
   }
 
+  func testConfirmingAfterTheInstalledAppWasUpdatedChangesNothing() async throws {
+    try await assertConfirmingStops { app in
+      try FileManager.default.moveItem(at: app, to: self.root.appendingPathComponent("Aside.app"))
+      try self.makeApp(in: app.deletingLastPathComponent(), name: "Hello", version: "2.0")
+    } check: { app, installer, image in
+      XCTAssertEqual(self.version(of: app), "2.0")
+      // Running Install App again reviews the copy that is there now.
+      let session = try await self.replacementSession(
+        installer: installer, folder: app.deletingLastPathComponent(), image: image)
+      XCTAssertEqual(
+        session.presentation.sections.first?.rows.first?.detail,
+        "Version 2.0, replaced by version 1.0")
+    }
+  }
+
+  func testConfirmingAfterASameVersionSwapChangesNothing() async throws {
+    try await assertConfirmingStops { app in
+      // Same version and dates, but a different copy.
+      let copy = self.root.appendingPathComponent("Copy.app")
+      try FileManager.default.copyItem(at: app, to: copy)
+      try FileManager.default.moveItem(at: app, to: self.root.appendingPathComponent("Aside.app"))
+      try FileManager.default.moveItem(at: copy, to: app)
+    } check: { app, _, _ in
+      XCTAssertEqual(self.version(of: app), "0.9")
+    }
+  }
+
+  func testConfirmingAfterAnInPlaceUpdateChangesNothing() async throws {
+    try await assertConfirmingStops { app in
+      // Written into the existing file, so only its size and date differ.
+      let handle = try FileHandle(
+        forWritingTo: app.appendingPathComponent("Contents/MacOS/Hello"))
+      try handle.seekToEnd()
+      try handle.write(contentsOf: Data("patched".utf8))
+      try handle.close()
+    } check: { app, _, _ in
+      XCTAssertEqual(
+        try String(contentsOf: app.appendingPathComponent("Contents/MacOS/Hello"), encoding: .utf8),
+        "originalpatched")
+    }
+  }
+
+  func testConfirmingAfterTheInstalledAppWasRemovedInstallsNothing() async throws {
+    try await assertConfirmingStops { app in
+      try FileManager.default.moveItem(at: app, to: self.root.appendingPathComponent("Aside.app"))
+    } check: { app, _, _ in
+      XCTAssertFalse(FileManager.default.fileExists(atPath: app.path))
+    }
+  }
+
+  func testAnAppThatAppearsDuringAFirstInstallIsNotReplaced() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    guard case .ready(let prepared) = try await installer.prepare(source: image, installFolder: folder)
+    else { return XCTFail("not prepared") }
+    XCTAssertFalse(prepared.replacesExisting)
+    let appeared = try makeApp(in: folder, name: "Hello", version: "2.0")
+
+    let completion = await EasyInstallerActionsCatalog.finish(
+      prepared, installer: installer, allowFromAnywhere: false)
+    XCTAssertEqual(failureMessage(completion)?.contains("nothing was moved"), true)
+    XCTAssertEqual(version(of: appeared), "2.0")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(workspace.launched, [])
+    XCTAssertEqual(try stagingContents(), [])
+  }
+
+  func testADifferentImageAtTheSamePathIsKept() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    try FileManager.default.moveItem(at: image, to: root.appendingPathComponent("Aside.dmg"))
+    try Data("another image".utf8).write(to: image)
+
+    let installed = try await confirm(session)
+    XCTAssertEqual(results(installed)?.first?.detail?.contains("Hello.dmg changed since"), true)
+    XCTAssertEqual(version(of: old), "1.0", "the reviewed app still installs")
+    XCTAssertEqual(try Data(contentsOf: image), Data("another image".utf8))
+    XCTAssertEqual(workspace.trashed, [old])
+  }
+
   func testLicenseAgreementOpensTheImageInstead() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, ""), license: true)
@@ -517,6 +600,38 @@ final class EasyInstallerExtensionTests: XCTestCase {
 
   // MARK: Helpers
 
+  /// Opens the review for Hello 0.9 → 1.0, applies `change` to the installed app while the review
+  /// is open, confirms, and expects nothing to be trashed, installed or launched.
+  private func assertConfirmingStops(
+    after change: (URL) throws -> Void,
+    check: (URL, Installer, URL) async throws -> Void
+  ) async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let app = try makeApp(in: folder, name: "Hello", version: "0.9", executable: "original")
+    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    try change(app)
+
+    let completion = try await confirm(session)
+    XCTAssertEqual(failureMessage(completion)?.contains("nothing was moved"), true)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(workspace.launched, [])
+    XCTAssertEqual(try stagingContents(), [], "staged copy removed")
+    try await check(app, installer, image)
+  }
+
+  /// Confirms a review and runs the background task it returns.
+  private func confirm(_ session: ActionReviewSession) async throws -> CommandTaskCompletion {
+    let response = await session.handler(
+      .confirm(selectedRowIDs: session.presentation.allRowIDs))
+    guard case .background(let task) = response else {
+      XCTFail("Expected the install to run in the background")
+      throw CancellationError()
+    }
+    return await task.work()
+  }
+
   /// Runs Install App over an existing app and opens the Replace App confirmation.
   private func replacementSession(installer: Installer, folder: URL, image: URL) async throws
     -> ActionReviewSession
@@ -566,14 +681,22 @@ final class EasyInstallerExtensionTests: XCTestCase {
   }
 
   @discardableResult
-  private func makeApp(in folder: URL, name: String, version: String = "1.0") throws -> URL {
+  private func makeApp(
+    in folder: URL, name: String, version: String = "1.0", executable: String? = nil
+  ) throws -> URL {
     let app = folder.appendingPathComponent("\(name).app", isDirectory: true)
     let contents = app.appendingPathComponent("Contents", isDirectory: true)
     try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-    let info: [String: Any] = [
+    var info: [String: Any] = [
       "CFBundleName": name, "CFBundleIdentifier": "com.example.\(name.lowercased())",
       "CFBundleShortVersionString": version, "CFBundlePackageType": "APPL",
     ]
+    if let executable {
+      info["CFBundleExecutable"] = name
+      let folder = contents.appendingPathComponent("MacOS", isDirectory: true)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try Data(executable.utf8).write(to: folder.appendingPathComponent(name))
+    }
     let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
     try data.write(to: contents.appendingPathComponent("Info.plist"))
     return app
@@ -584,7 +707,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
       id: "x", source: root.appendingPathComponent("Hello.dmg"), stagingDirectory: root,
       stagedApp: root.appendingPathComponent("Hello.app"),
       destination: URL(fileURLWithPath: "/Applications/Hello.app"), displayName: "Hello",
-      version: "1.0", existingVersion: nil, replacesExisting: false, assessment: assessment)
+      version: "1.0", sourceFingerprint: nil, existing: nil, assessment: assessment)
   }
 
   private func makeDiskImageScenario(

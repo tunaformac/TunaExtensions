@@ -13,6 +13,7 @@ enum InstallerError: LocalizedError, Equatable {
   case destinationNotWritable(String)
   case replaceFailed(name: String, message: String)
   case moveFailed(name: String, message: String)
+  case destinationChanged(name: String, folder: String)
 
   var errorDescription: String? {
     switch self {
@@ -31,6 +32,9 @@ enum InstallerError: LocalizedError, Equatable {
         "Couldn't move the old \(name) to the Trash: \(message). If macOS blocked it, allow Tuna under App Management in System Settings > Privacy & Security."
     case .moveFailed(let name, let message):
       return "Couldn't install \(name): \(message)"
+    case .destinationChanged(let name, let folder):
+      return
+        "Not installed. \(name) in \(folder) changed after Easy Installer checked it, so nothing was moved. Run Install App again to review what's there now."
     }
   }
 }
@@ -77,6 +81,60 @@ struct BundleContents: Equatable, Sendable {
   }
 }
 
+/// Identifies one particular copy of a file or app, so a later step can tell whether something else
+/// has taken its place. Extended attributes and access times are left out: opening an app or
+/// mounting an image can change those.
+struct FileFingerprint: Sendable, Equatable {
+  struct Entry: Sendable, Equatable {
+    var device: Int32
+    var inode: UInt64
+    /// Zero for folders, whose size and date change with unrelated items such as `.DS_Store`.
+    var size: Int64
+    var modifiedSeconds: Int
+    var modifiedNanoseconds: Int
+
+    init?(_ url: URL) {
+      var info = stat()
+      guard lstat(url.path, &info) == 0 else { return nil }
+      let isFolder = info.st_mode & S_IFMT == S_IFDIR
+      device = info.st_dev
+      inode = info.st_ino
+      size = isFolder ? 0 : info.st_size
+      modifiedSeconds = isFolder ? 0 : info.st_mtimespec.tv_sec
+      modifiedNanoseconds = isFolder ? 0 : info.st_mtimespec.tv_nsec
+    }
+  }
+
+  var item: Entry
+  /// The parts of an app that an update in place rewrites, by path inside the bundle.
+  var parts: [String: Entry] = [:]
+  var bundleIdentifier: String?
+  var version: String?
+  var build: String?
+
+  /// Nil when nothing exists at `url`.
+  static func file(at url: URL) -> FileFingerprint? {
+    Entry(url).map { FileFingerprint(item: $0) }
+  }
+
+  /// Nil when nothing exists at `url`.
+  static func app(at url: URL) -> FileFingerprint? {
+    guard var fingerprint = file(at: url) else { return nil }
+    var paths = ["Contents", "Contents/Info.plist", "Contents/_CodeSignature/CodeResources"]
+    let info = Installer.infoDictionary(of: url)
+    if let executable = info?["CFBundleExecutable"] as? String {
+      paths.append("Contents/MacOS/\(executable)")
+    }
+    for path in paths {
+      fingerprint.parts[path] = Entry(url.appendingPathComponent(path))
+    }
+    fingerprint.bundleIdentifier = info?["CFBundleIdentifier"] as? String
+    fingerprint.version = info?["CFBundleShortVersionString"] as? String
+    fingerprint.build = info?["CFBundleVersion"] as? String
+    return fingerprint
+  }
+}
+
 /// An app copied into Easy Installer's staging folder, checked, and ready to move into place.
 struct PreparedInstall: Sendable, Equatable {
   var id: String
@@ -86,9 +144,15 @@ struct PreparedInstall: Sendable, Equatable {
   var destination: URL
   var displayName: String
   var version: String?
-  var existingVersion: String?
-  var replacesExisting: Bool
+  /// The disk image the app was copied from. Only this copy may go to the Trash.
+  var sourceFingerprint: FileFingerprint?
+  /// The installed copy found while preparing, or nil when there was none. Only this copy may be
+  /// replaced.
+  var existing: FileFingerprint?
   var assessment: Assessment
+
+  var replacesExisting: Bool { existing != nil }
+  var existingVersion: String? { existing?.version }
 }
 
 enum PrepareOutcome: Sendable {
@@ -101,6 +165,8 @@ struct InstallResult: Sendable, Equatable {
   var app: URL
   var opened: Bool
   var trashedSource: Bool
+  /// A different file took the disk image's place, so it was kept.
+  var sourceChanged: Bool
 }
 
 /// Opens files and apps. Tests record the calls instead.
@@ -154,6 +220,8 @@ struct Installer: Sendable {
   }
 
   private func prepareDiskImage(_ image: URL, installFolder: URL) async throws -> PrepareOutcome {
+    // Taken before the image is read, so a swap at any later point is noticed.
+    let sourceFingerprint = FileFingerprint.file(at: image)
     let info = try await imageInfo(image)
     if info.hasLicenseAgreement {
       return await openManually(image, reason: "It shows a license agreement")
@@ -179,7 +247,8 @@ struct Installer: Sendable {
         try Task.checkCancellation()
         return .ready(
           try await check(
-            staged, source: image, staging: folder, installFolder: installFolder))
+            staged, source: image, sourceFingerprint: sourceFingerprint, staging: folder,
+            installFolder: installFolder))
       } catch {
         await detach(mountPoint)
         if let staging { try? FileManager.default.removeItem(at: staging) }
@@ -188,15 +257,13 @@ struct Installer: Sendable {
     }
   }
 
-  private func check(_ app: URL, source: URL, staging: URL, installFolder: URL) async throws
-    -> PreparedInstall
-  {
+  private func check(
+    _ app: URL, source: URL, sourceFingerprint: FileFingerprint?, staging: URL, installFolder: URL
+  ) async throws -> PreparedInstall {
     let assessment = try await assess(app)
     let destination = installFolder.appendingPathComponent(
       app.lastPathComponent, isDirectory: true)
     let info = Self.infoDictionary(of: app)
-    let existingInfo = Self.infoDictionary(of: destination)
-    let replaces = FileManager.default.fileExists(atPath: destination.path)
     return PreparedInstall(
       id: staging.lastPathComponent,
       source: source,
@@ -207,8 +274,8 @@ struct Installer: Sendable {
         ?? (info?["CFBundleName"] as? String)
         ?? app.deletingPathExtension().lastPathComponent,
       version: info?["CFBundleShortVersionString"] as? String,
-      existingVersion: replaces ? existingInfo?["CFBundleShortVersionString"] as? String : nil,
-      replacesExisting: replaces,
+      sourceFingerprint: sourceFingerprint,
+      existing: FileFingerprint.app(at: destination),
       assessment: assessment
     )
   }
@@ -225,6 +292,9 @@ struct Installer: Sendable {
 
   /// Moves a prepared app into place. `allowUnidentified` removes the quarantine flag so macOS opens
   /// an app from an unidentified developer; it is only set after the person confirmed it.
+  ///
+  /// Stops before moving anything when the destination no longer holds what `prepare` found there:
+  /// another copy, an updated one, none, or one where there was none.
   func install(
     _ prepared: PreparedInstall, allowUnidentified: Bool, openAfterInstall: Bool,
     trashSource: Bool
@@ -240,7 +310,12 @@ struct Installer: Sendable {
     // Last point to stop: after this, files move.
     try Task.checkCancellation()
 
-    if fileManager.fileExists(atPath: prepared.destination.path) {
+    guard FileFingerprint.app(at: prepared.destination) == prepared.existing else {
+      throw InstallerError.destinationChanged(
+        name: prepared.destination.lastPathComponent,
+        folder: prepared.destination.deletingLastPathComponent().path)
+    }
+    if prepared.replacesExisting {
       do {
         try workspace.trash(prepared.destination)
       } catch {
@@ -261,14 +336,21 @@ struct Installer: Sendable {
     }
 
     var trashed = false
-    if trashSource, fileManager.fileExists(atPath: prepared.source.path) {
-      trashed = (try? workspace.trash(prepared.source)) != nil
+    var sourceChanged = false
+    if trashSource, let source = FileFingerprint.file(at: prepared.source) {
+      if source == prepared.sourceFingerprint {
+        trashed = (try? workspace.trash(prepared.source)) != nil
+      } else {
+        sourceChanged = true
+      }
     }
     var opened = false
     if openAfterInstall {
       opened = await workspace.launchApp(prepared.destination)
     }
-    return InstallResult(app: prepared.destination, opened: opened, trashedSource: trashed)
+    return InstallResult(
+      app: prepared.destination, opened: opened, trashedSource: trashed,
+      sourceChanged: sourceChanged)
   }
 
   func discard(_ prepared: PreparedInstall) {
