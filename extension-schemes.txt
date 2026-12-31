@@ -14,6 +14,7 @@ GiphyExtension
 HueExtension
 MemeGeneratorExtension
 Messages2FAExtension
+MoleExtension
 MusicExtension
 MyMindExtension
 NotesExtension

@@ -1,0 +1,281 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F20000010000000000000001 /* MoleExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000001 /* MoleExtension.swift */; };
+		F20000010000000000000002 /* MoleCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000002 /* MoleCatalog.swift */; };
+		F20000010000000000000003 /* MoleShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000003 /* MoleShell.swift */; };
+		F20000010000000000000004 /* MoleParsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000004 /* MoleParsers.swift */; };
+		F20000010000000000000005 /* MoleStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000005 /* MoleStatus.swift */; };
+		F20000010000000000000006 /* MoleFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000006 /* MoleFiles.swift */; };
+		F20000010000000000000007 /* MoleWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000007 /* MoleWindow.swift */; };
+		F20000010000000000000008 /* MoleWindowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000008 /* MoleWindowModel.swift */; };
+		F20000010000000000000009 /* MoleWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000009 /* MoleWindowView.swift */; };
+		F20000010000000000000010 /* MoleStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000020000000000000010 /* MoleStatusView.swift */; };
+		F20000110000000000000001 /* MoleExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000120000000000000001 /* MoleExtensionTests.swift */; };
+		F20000130000000000000001 /* MoleExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F20000140000000000000001 /* MoleExtension.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F20000150000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F20000160000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F20000170000000000000001;
+			remoteInfo = MoleExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		F20000020000000000000001 /* MoleExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleExtension.swift; sourceTree = "<group>"; };
+		F20000020000000000000002 /* MoleCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleCatalog.swift; sourceTree = "<group>"; };
+		F20000020000000000000003 /* MoleShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleShell.swift; sourceTree = "<group>"; };
+		F20000020000000000000004 /* MoleParsers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleParsers.swift; sourceTree = "<group>"; };
+		F20000020000000000000005 /* MoleStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleStatus.swift; sourceTree = "<group>"; };
+		F20000020000000000000006 /* MoleFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleFiles.swift; sourceTree = "<group>"; };
+		F20000020000000000000007 /* MoleWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleWindow.swift; sourceTree = "<group>"; };
+		F20000020000000000000008 /* MoleWindowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleWindowModel.swift; sourceTree = "<group>"; };
+		F20000020000000000000009 /* MoleWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleWindowView.swift; sourceTree = "<group>"; };
+		F20000020000000000000010 /* MoleStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoleStatusView.swift; sourceTree = "<group>"; };
+		F20000120000000000000001 /* MoleExtensionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MoleExtensionTests.swift; sourceTree = "<group>"; };
+		F20000140000000000000001 /* MoleExtension.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MoleExtension.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000180000000000000001 /* MoleExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MoleExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000190000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F20000200000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F20000210000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (F20000130000000000000001 /* MoleExtension.framework in Frameworks */); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		F20000220000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				F20000230000000000000001 /* MoleExtension */,
+				F20000120000000000000001 /* MoleExtensionTests.swift */,
+				F20000240000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F20000230000000000000001 /* MoleExtension */ = {
+			isa = PBXGroup;
+			children = (
+				F20000020000000000000001 /* MoleExtension.swift */,
+				F20000020000000000000002 /* MoleCatalog.swift */,
+				F20000020000000000000003 /* MoleShell.swift */,
+				F20000020000000000000004 /* MoleParsers.swift */,
+				F20000020000000000000005 /* MoleStatus.swift */,
+				F20000020000000000000006 /* MoleFiles.swift */,
+				F20000020000000000000007 /* MoleWindow.swift */,
+				F20000020000000000000008 /* MoleWindowModel.swift */,
+				F20000020000000000000009 /* MoleWindowView.swift */,
+				F20000020000000000000010 /* MoleStatusView.swift */,
+				F20000190000000000000001 /* Info.plist */,
+			);
+			sourceTree = "<group>";
+		};
+		F20000240000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F20000140000000000000001 /* MoleExtension.framework */,
+				F20000180000000000000001 /* MoleExtensionTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F20000170000000000000001 /* MoleExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F20000250000000000000001 /* Build configuration list for PBXNativeTarget "MoleExtension" */;
+			buildPhases = (
+				F20000260000000000000001 /* Sources */,
+				F20000200000000000000001 /* Frameworks */,
+				F20000270000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = MoleExtension;
+			packageProductDependencies = (F20000280000000000000001 /* TunaKit */);
+			productName = MoleExtension;
+			productReference = F20000140000000000000001 /* MoleExtension.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		F20000290000000000000001 /* MoleExtensionTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F20000300000000000000001 /* Build configuration list for PBXNativeTarget "MoleExtensionTests" */;
+			buildPhases = (
+				F20000310000000000000001 /* Sources */,
+				F20000210000000000000001 /* Frameworks */,
+				F20000320000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (F20000330000000000000001 /* PBXTargetDependency */);
+			name = MoleExtensionTests;
+			packageProductDependencies = (F20000340000000000000001 /* TunaKit */);
+			productName = MoleExtensionTests;
+			productReference = F20000180000000000000001 /* MoleExtensionTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F20000160000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = { F20000170000000000000001 = { CreatedOnToolsVersion = 15.0; }; };
+			};
+			buildConfigurationList = F20000350000000000000001 /* Build configuration list for PBXProject "MoleExtension" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en);
+			mainGroup = F20000220000000000000001;
+			packageReferences = (F20000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */);
+			productRefGroup = F20000240000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F20000170000000000000001 /* MoleExtension */,
+				F20000290000000000000001 /* MoleExtensionTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		F20000270000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F20000320000000000000001 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F20000260000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F20000010000000000000001 /* MoleExtension.swift in Sources */,
+				F20000010000000000000002 /* MoleCatalog.swift in Sources */,
+				F20000010000000000000003 /* MoleShell.swift in Sources */,
+				F20000010000000000000004 /* MoleParsers.swift in Sources */,
+				F20000010000000000000005 /* MoleStatus.swift in Sources */,
+				F20000010000000000000006 /* MoleFiles.swift in Sources */,
+				F20000010000000000000007 /* MoleWindow.swift in Sources */,
+				F20000010000000000000008 /* MoleWindowModel.swift in Sources */,
+				F20000010000000000000009 /* MoleWindowView.swift in Sources */,
+				F20000010000000000000010 /* MoleStatusView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F20000310000000000000001 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (F20000110000000000000001 /* MoleExtensionTests.swift in Sources */); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F20000330000000000000001 /* PBXTargetDependency */ = {isa = PBXTargetDependency; name = MoleExtension; target = F20000170000000000000001 /* MoleExtension */; targetProxy = F20000150000000000000001 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		F20000370000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = DDB8SQMXS9;
+				ENABLE_TESTABILITY = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/Frameworks");
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.mole;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F20000380000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = DDB8SQMXS9;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@loader_path/Frameworks");
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.tuna.plugins.mole;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F20000390000000000000001 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = MoleExtension; }; name = Debug; };
+		F20000400000000000000001 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = MoleExtension; }; name = Release; };
+		F20000410000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.MoleExtensionTests;
+				PRODUCT_MODULE_NAME = MoleExtensionTests;
+				PRODUCT_NAME = MoleExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F20000420000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.brnbw.MoleExtensionTests;
+				PRODUCT_MODULE_NAME = MoleExtensionTests;
+				PRODUCT_NAME = MoleExtensionTests;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F20000250000000000000001 /* Build configuration list for PBXNativeTarget "MoleExtension" */ = {isa = XCConfigurationList; buildConfigurations = (F20000370000000000000001 /* Debug */, F20000380000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F20000300000000000000001 /* Build configuration list for PBXNativeTarget "MoleExtensionTests" */ = {isa = XCConfigurationList; buildConfigurations = (F20000410000000000000001 /* Debug */, F20000420000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F20000350000000000000001 /* Build configuration list for PBXProject "MoleExtension" */ = {isa = XCConfigurationList; buildConfigurations = (F20000390000000000000001 /* Debug */, F20000400000000000000001 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		F20000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tunaformac/TunaKit";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.22.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F20000280000000000000001 /* TunaKit */ = {isa = XCSwiftPackageProductDependency; package = F20000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */; productName = TunaKit; };
+		F20000340000000000000001 /* TunaKit */ = {isa = XCSwiftPackageProductDependency; package = F20000360000000000000001 /* XCRemoteSwiftPackageReference "TunaKit" */; productName = TunaKit; };
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F20000160000000000000001 /* Project object */;
+}

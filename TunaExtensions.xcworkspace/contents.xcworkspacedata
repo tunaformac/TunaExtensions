@@ -35,6 +35,9 @@
       location = "group:Messages2FAExtension/Messages2FAExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:MoleExtension/MoleExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:MusicExtension/MusicExtension.xcodeproj">
    </FileRef>
    <FileRef
