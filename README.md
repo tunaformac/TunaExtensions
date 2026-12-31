@@ -50,6 +50,7 @@ below rather than a generic template, and register it as policy rule P1 describe
 | HueExtension | Find Philips Hue rooms and zones and turn their lights on or off |
 | MemeGeneratorExtension | Make memes from Memegen and Imgflip templates |
 | Messages2FAExtension | Find recent authentication codes from Apple Messages |
+| MoleExtension | Clean, check and tidy your Mac with the Mole command-line tool |
 | MusicExtension | Control Music, browse your library, and search Apple Music |
 | MyMindExtension | Search, browse, resolve, and save mymind objects |
 | NotesExtension | Apple Notes search |
