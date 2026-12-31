@@ -19,6 +19,7 @@ Select a `.dmg` file and run **Install App**. A small window opens and shows eac
    `spctl --assess --type execute`.
    It mounts the image without reading all of it to check its checksum, because `codesign` checks
    every file of a signed app. If the app isn't signed, it checks the image as well.
+   If the image can't be unmounted, nothing is installed.
 4. It moves the app to the install folder.
 5. It moves the disk image to the Trash and opens the app. The window then closes by itself.
 
@@ -29,16 +30,19 @@ place, it's too late.
 
 ## Replacing an app
 
-If the install folder already has an app with the same name, nothing moves yet. The window shows both
-versions and asks first.
+If the install folder already has an app with the same name, nothing moves yet. A macOS dialog
+shows both versions and asks first. Return doesn't replace; click **Replace**, or use Tab and Space with
+keyboard navigation turned on in System Settings.
 
-- **Replace (Return):** the installed app goes to the Trash, the new one takes its place, the disk image
+- **Replace:** the installed app goes to the Trash, the new one takes its place, the disk image
   goes to the Trash, and the app opens.
 - **Cancel (Esc):** the installed app and the disk image stay where they are, and the staging copy is
   removed.
 
-Your confirmation covers only the copy the window found. If the installed app was updated, swapped or
-removed in the meantime, or an app appeared where there was none, Easy Installer stops without
+If the new copy can't be put in place, the old one comes back from the Trash.
+
+Your confirmation covers only the copy the window found. If any file in the installed app changed, or
+the app was swapped or removed in the meantime, or an app appeared where there was none, Easy Installer stops without
 moving anything. Run **Install App** again to review what is there now. If a different file has
 taken the disk image's place, the app still installs and that file is kept.
 
@@ -56,7 +60,7 @@ Installer opens it the usual way so you can finish by hand:
 - shows a license agreement;
 - is password-protected;
 - holds an installer package;
-- holds no app, or holds more than one app.
+- holds no app, or holds more than one app, counting every volume in the image.
 
 ## Allow apps from anywhere
 
@@ -65,7 +69,7 @@ The **Allow apps from anywhere** setting is off by default.
 - **Off:** apps from unidentified developers are refused. That covers apps that aren't notarized,
   aren't signed, or are ad-hoc signed.
 - **On:** Easy Installer installs those apps and removes their download flag
-  (`com.apple.quarantine`), so macOS opens them. This applies only to apps installed this way.
+  (`com.apple.quarantine`) before moving them into place, so macOS opens them. This applies only to apps installed this way.
   The system-wide Gatekeeper setting isn't changed.
 
 Apps macOS finds damaged or revoked are refused either way. Trusted apps keep their download flag,

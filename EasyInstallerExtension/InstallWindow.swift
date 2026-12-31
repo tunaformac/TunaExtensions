@@ -33,7 +33,8 @@ private final class InstallPanel: NSPanel {
   override func cancelOperation(_ sender: Any?) { close() }
 }
 
-/// One window per disk image. Running Install App again on the same image brings its window forward.
+/// One window per disk image. Running Install App again on the same image brings its window forward, or
+/// starts over with the current settings when that window only shows a result.
 @MainActor
 final class InstallWindow: NSObject, NSWindowDelegate {
   static let size = NSSize(width: 480, height: 330)
@@ -43,7 +44,11 @@ final class InstallWindow: NSObject, NSWindowDelegate {
   private let panel: NSPanel
   private var keyMonitor: Any?
 
-  static func show(image: URL, installer: Installer, values: EasyInstallerSettings.Values) {
+  @discardableResult
+  static func show(
+    image: URL, installer: Installer, values: EasyInstallerSettings.Values
+  ) -> InstallWindowModel {
+    if let finished = open[image], finished.model.isFinished { finished.panel.close() }
     let screen = NSApp.keyWindow?.screen ?? NSScreen.main
     let window: InstallWindow
     if let current = open[image] {
@@ -61,6 +66,7 @@ final class InstallWindow: NSObject, NSWindowDelegate {
       try? await Task.sleep(for: .milliseconds(300))
       if open[image] === window { window.bringToFront() }
     }
+    return window.model
   }
 
   init(model: InstallWindowModel, screen: NSScreen?, offset: CGFloat = 0) {

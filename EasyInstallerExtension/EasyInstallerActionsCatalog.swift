@@ -19,7 +19,7 @@ public final class EasyInstallerActionsCatalog: ActionCatalog {
   }
 
   static func makeActions(
-    present: @escaping @MainActor (URL) -> Void = { image in
+    present: @escaping @MainActor (URL) -> InstallWindowModel = { image in
       InstallWindow.show(
         image: image, installer: Installer(), values: EasyInstallerSettings.current())
     }
@@ -29,15 +29,22 @@ public final class EasyInstallerActionsCatalog: ActionCatalog {
 
   // MARK: Install App
 
-  /// Opens the install window and returns right away, so Tuna's command queue isn't held (P7). The
-  /// window shows progress, asks before replacing an app, and reports refusals and failures.
-  static func installAppAction(present: @escaping @MainActor (URL) -> Void) -> CatalogAction {
+  /// Opens the install window and returns a background task that lasts as long as the install, so Tuna's
+  /// command queue is free and cancelling the task cancels the install (P7). The task is detached
+  /// because the window itself shows progress, refusals and failures.
+  static func installAppAction(
+    present: @escaping @MainActor (URL) -> InstallWindowModel
+  ) -> CatalogAction {
     let action = PredicateAwareAction(
       id: ID.installApp, title: "Install App", headlessEligibility: .requiresInterface
     ) { subject, _ in
       guard let image = diskImage(of: subject) else { return .failure("Choose a disk image") }
-      present(image)
-      return .success
+      let model = present(image)
+      return .background(
+        CommandBackgroundTask(title: "Install App", routing: .detached) {
+          await model.waitForOutcome()
+          return await model.completion
+        })
     }
     action.systemSymbolName = "arrow.down.app"
     action.supportedSubjectTypes = [.file]

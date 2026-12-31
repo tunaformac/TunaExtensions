@@ -30,6 +30,9 @@ enum InstallerMessages {
     case .replaceFailed: return "replaceFailed"
     case .moveFailed: return "moveFailed"
     case .destinationChanged: return "destinationChanged"
+    case .notRestored: return "notRestored"
+    case .detachFailed: return "detachFailed"
+    case .openFailed: return "openFailed"
     }
   }
 
@@ -46,6 +49,9 @@ enum InstallerMessages {
       parts.append("unidentified developer allowed")
     }
     if result.trashedSource { parts.append("\(prepared.source.lastPathComponent) moved to Trash") }
+    if let error = result.sourceTrashError {
+      parts.append("\(prepared.source.lastPathComponent) couldn't go to the Trash: \(error)")
+    }
     if result.sourceChanged {
       parts.append("\(prepared.source.lastPathComponent) changed since, so it was kept")
     }

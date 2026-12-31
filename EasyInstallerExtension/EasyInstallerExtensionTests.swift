@@ -36,15 +36,44 @@ final class EasyInstallerExtensionTests: XCTestCase {
 
   @MainActor
   func testInstallAppOpensTheWindowAndDoesNotHoldTheQueue() async throws {
+    let (installer, _, _, folder, image) = try makeDiskImageScenario(spctl: (3, "source=Something Else"))
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values(folder, allow: false))
     var presented: [URL] = []
-    let actions = EasyInstallerActionsCatalog.makeActions { presented.append($0) }
+    let actions = EasyInstallerActionsCatalog.makeActions {
+      presented.append($0)
+      return model
+    }
     XCTAssertEqual(actions.map(\.id), ["install-app"])
     XCTAssertEqual(actions.map(\.title), ["Install App"])
     let url = try touch("A.dmg")
     let result = await actions[0].callback(
       FileSystemEntity(displayName: "A", url: url, kind: .file), nil)
-    guard case .success = result else { return XCTFail("Expected to return at once: \(result)") }
+    guard case .background(let task) = result else { return XCTFail("Expected a task: \(result)") }
     XCTAssertEqual(presented.map(\.lastPathComponent), ["A.dmg"])
+    XCTAssertEqual(task.routing, .detached, "the window shows the messages")
+
+    // The task ends with the install, and says how it went.
+    model.start()
+    let completion = await task.work()
+    XCTAssertTrue(model.isFinished)
+    guard case .failure = completion.disposition else { return XCTFail("\(completion)") }
+  }
+
+  @MainActor
+  func testCancellingTunasTaskCancelsTheReplacementQuestion() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    let model = await install(image, installer, values(folder, allow: false))
+    model.close = { [unowned model] in model.windowClosed() }
+    let task = Task { await model.waitForOutcome() }
+    try await Task.sleep(for: .milliseconds(50))
+    task.cancel()
+    await task.value
+    await model.waitForWork()
+    XCTAssertEqual(version(of: old), "0.9")
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(try stagingContents(), [])
   }
 
   func testSettingsDefaults() {
@@ -117,52 +146,60 @@ final class EasyInstallerExtensionTests: XCTestCase {
 
   func testMountPointsFromCapturedAttachPlistAfterWarnings() throws {
     let output = "hdiutil: WARNING: 'hdiutil attach' is deprecated.\n" + Fixtures.attach(mountPoint: "/Volumes/Hello")
-    let points = try DiskImageParser.mountPoints(
+    let attached = try DiskImageParser.attachedImage(
       fromAttachPlist: DiskImageParser.plistData(from: output))
-    XCTAssertEqual(points.map(\.path), ["/Volumes/Hello"])
+    XCTAssertEqual(attached.mountPoints.map(\.path), ["/Volumes/Hello"])
+    XCTAssertEqual(attached.device, "/dev/disk6")
   }
 
   func testAssessmentClassification() {
-    let ok = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "")
-    let unsigned = CLIProcessResult(
-      exitCode: 1, standardOutput: "", standardError: "X.app: code object is not signed at all\n")
-    let damaged = CLIProcessResult(
-      exitCode: 1, standardOutput: "",
-      standardError: "X.app: invalid or unsupported format for signature\n")
-
-    func spctl(_ code: Int32, _ text: String) -> CLIProcessResult {
-      CLIProcessResult(exitCode: code, standardOutput: "", standardError: text)
+    func check(
+      _ signature: SignatureKind, intact: Bool = true, _ code: Int32, source: String?,
+      error: String = ""
+    ) -> Assessment {
+      AssessmentParser.assessment(
+        signature: signature,
+        codesign: CLIProcessResult(
+          exitCode: intact ? 0 : 1, standardOutput: "", standardError: error),
+        spctl: CLIProcessResult(
+          exitCode: code, standardOutput: Fixtures.gatekeeper(accepted: code == 0, source: source),
+          standardError: error))
     }
+    let damaged = Assessment.refused(reason: "The app is damaged or its signature is invalid")
 
     XCTAssertEqual(
-      AssessmentParser.assessment(
-        codesign: ok,
-        spctl: spctl(0, "X.app: accepted\nsource=Notarized Developer ID\norigin=Developer ID Application: A (B)\n")),
+      check(.certificate, 0, source: "Notarized Developer ID"),
       .trusted(source: "Notarized Developer ID"))
     XCTAssertEqual(
-      AssessmentParser.assessment(
-        codesign: ok, spctl: spctl(3, "X.app: rejected\nsource=Unnotarized Developer ID\n")),
+      check(.certificate, 3, source: "Unnotarized Developer ID"),
       .unidentified(reason: "not notarized"))
     XCTAssertEqual(
-      AssessmentParser.assessment(
-        codesign: unsigned, spctl: spctl(3, "X.app: rejected\nsource=no usable signature\n")),
+      check(.unsigned, intact: false, 3, source: "no usable signature"),
       .unidentified(reason: "not signed"))
+    XCTAssertEqual(check(.adHoc, 3, source: nil), .unidentified(reason: "ad-hoc signed"))
     XCTAssertEqual(
-      AssessmentParser.assessment(codesign: ok, spctl: spctl(3, "X.app: rejected\n")),
-      .unidentified(reason: "ad-hoc signed"))
-    XCTAssertEqual(
-      AssessmentParser.assessment(codesign: damaged, spctl: spctl(1, "")),
-      .refused(reason: "The app is damaged or its signature is invalid"))
-    XCTAssertEqual(
-      AssessmentParser.assessment(
-        codesign: ok, spctl: spctl(3, "X.app: CSSMERR_TP_CERT_REVOKED\nsource=Developer ID revoked\n")),
+      check(.certificate, 3, source: "x", error: "X.app: CSSMERR_TP_CERT_REVOKED"),
       .refused(reason: "The developer's certificate was revoked"))
-    if case .refused = AssessmentParser.assessment(
-      codesign: ok, spctl: spctl(3, "X.app: rejected\nsource=Something New\n"))
-    {
-    } else {
-      XCTFail("An unknown rejection must be refused, never installed")
+
+    // A damaged app whose file name imitates the tools' answers.
+    let name = "code object is not signed at all\nsource=no usable signature.app: invalid"
+    XCTAssertEqual(
+      check(.adHoc, intact: false, 3, source: "no usable signature", error: name), damaged)
+    XCTAssertEqual(check(.unreadable, 0, source: "Notarized Developer ID"), damaged)
+
+    // Every other rejection is refused, however the app is signed.
+    for (signature, source) in [
+      (SignatureKind.unsigned, "Something New"), (.unsigned, nil), (.adHoc, "Something New"),
+      (.certificate, nil), (.certificate, "no usable signature"), (.certificate, "Something New"),
+    ] {
+      XCTAssertFalse(
+        check(signature, intact: signature != .unsigned, 3, source: source).allowsInstall,
+        "\(signature) \(source ?? "none")")
     }
+    let failed = CLIProcessResult(exitCode: 1, standardOutput: "", standardError: "error")
+    XCTAssertFalse(
+      AssessmentParser.assessment(signature: .unsigned, codesign: failed, spctl: failed)
+        .allowsInstall)
   }
 
   // MARK: Contents
@@ -242,7 +279,10 @@ final class EasyInstallerExtensionTests: XCTestCase {
     let app = folder.appendingPathComponent("Hello.app", isDirectory: true)
     XCTAssertEqual(installedNote(model)?.contains("unidentified developer allowed"), true)
     XCTAssertTrue(
-      shell.calls.contains("xattr -dr com.apple.quarantine \(app.path)"), "\(shell.calls)")
+      shell.calls.contains {
+        $0.hasPrefix("xattr -drs com.apple.quarantine ") && $0.contains("/Staging/")
+      }, "on the staged copy, not following links: \(shell.calls)")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
     XCTAssertEqual(workspace.trashed, [image])
   }
 
@@ -284,9 +324,165 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
     XCTAssertEqual(workspace.trashed, [])
     XCTAssertEqual(workspace.launched, [])
-    XCTAssertFalse(shell.calls.contains { $0.hasPrefix("ditto") }, "stops before copying")
-    XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil detach") })
+    XCTAssertFalse(shell.calls.contains { $0.hasPrefix("hdiutil attach") }, "stops before mounting")
     XCTAssertEqual(try stagingContents(), [])
+  }
+
+  @MainActor
+  func testCancellingNeverOpensTheImageAndUnmountsIt() async throws {
+    for hook in ["imageinfo", "attach", "detach"] {
+      try? FileManager.default.removeItem(at: root)
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
+        spctl: (0, ""), license: hook == "imageinfo", volumeItems: ["Setup.pkg"])
+      let model = InstallWindowModel(
+        image: image, installer: installer, values: values(folder, allow: false))
+      shell.hooks[hook] = { await model.handle(.escape) }
+      model.start()
+      await model.waitForWork()
+      XCTAssertEqual(workspace.opened, [], hook)
+      XCTAssertEqual(
+        shell.calls.filter { $0.hasPrefix("hdiutil detach") }.count, hook == "imageinfo" ? 0 : 1, hook)
+    }
+  }
+
+  func testTheImageIsDetachedOnceByItsDevice() async throws {
+    let (installer, shell, _, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    guard case .ready(let prepared) = try await installer.prepare(source: image, installFolder: folder)
+    else { return XCTFail("not prepared") }
+    await installer.discard(prepared)
+    XCTAssertEqual(
+      shell.calls.filter { $0.hasPrefix("hdiutil detach") }, ["hdiutil detach /dev/disk6 -quiet"])
+  }
+
+  @MainActor
+  func testAnImageThatStaysMountedInstallsNothing() async throws {
+    let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    shell.detaches = false
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(stoppedMessage(model)?.contains("couldn't be unmounted"), true)
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: folder.appendingPathComponent("Hello.app").path))
+    XCTAssertEqual(try stagingContents(), [])
+  }
+
+  func testAnImageWithoutAVolumeIsDetached() async throws {
+    let (installer, shell, _, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    shell.mountPoints = []
+    do {
+      _ = try await installer.prepare(source: image, installFolder: folder)
+      XCTFail("prepared an image without a volume")
+    } catch { XCTAssertEqual(error as? InstallerError, .noMountPoint) }
+    XCTAssertTrue(shell.calls.contains("hdiutil detach /dev/disk6 -quiet"))
+  }
+
+  func testEveryVolumeOfTheImageCounts() async throws {
+    let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    let second = root.appendingPathComponent("Second", isDirectory: true)
+    try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+    try Data().write(to: second.appendingPathComponent("Setup.pkg"))
+    shell.mountPoints.append(second.path)
+    guard case .openedManually(let reason) = try await installer.prepare(
+      source: image, installFolder: folder)
+    else { return XCTFail("installed from an ambiguous image") }
+    XCTAssertEqual(reason, "It contains an installer package")
+    XCTAssertEqual(workspace.opened, [image])
+  }
+
+  @MainActor
+  func testAFailedManualOpenIsReported() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, ""), license: true)
+    workspace.opens = false
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(stoppedMessage(model)?.contains("macOS couldn't open Hello.dmg"), true)
+  }
+
+  @MainActor
+  func testAFailedMovePutsTheOldAppBack() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    let model = await install(image, installer, values(folder, allow: false))
+    workspace.failsMovesTo = old
+    model.replace()
+    await model.waitForWork()
+    XCTAssertEqual(version(of: old), "0.9")
+    XCTAssertEqual(stoppedMessage(model)?.contains("Couldn't install Hello.app"), true)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
+    XCTAssertEqual(workspace.launched, [])
+  }
+
+  @MainActor
+  func testAFailedQuarantineRemovalChangesNothing() async throws {
+    let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (3, "source=Unnotarized Developer ID"))
+    let old = try makeApp(in: folder, name: "Hello", version: "0.9")
+    shell.clearsQuarantine = false
+    let model = await install(image, installer, values(folder, allow: true))
+    model.replace()
+    await model.waitForWork()
+    XCTAssertNotNil(stoppedMessage(model))
+    XCTAssertEqual(version(of: old), "0.9")
+    XCTAssertEqual(workspace.trashed, [])
+  }
+
+  func testTwoInstallsOfTheSameAppReplaceTheReviewedCopyOnce() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    try makeApp(in: folder, name: "Hello", version: "0.9")
+    var prepared: [PreparedInstall] = []
+    for _ in 0..<2 {
+      guard case .ready(let one) = try await installer.prepare(source: image, installFolder: folder)
+      else { return XCTFail("not prepared") }
+      prepared.append(one)
+    }
+    let results = await withTaskGroup(of: Bool.self) { group in
+      for one in prepared {
+        group.addTask {
+          (try? await installer.install(
+            one, allowUnidentified: false, openAfterInstall: false, trashSource: false)) != nil
+        }
+      }
+      return await group.reduce(into: [Bool]()) { $0.append($1) }
+    }
+    XCTAssertEqual(results.filter { $0 }.count, 1)
+    XCTAssertEqual(workspace.trashed.count, 1)
+  }
+
+  @MainActor
+  func testAnImageThatCannotBeTrashedIsReported() async throws {
+    let (installer, _, workspace, folder, image) = try makeDiskImageScenario(spctl: (0, ""))
+    workspace.failsToTrash = image
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values(folder, allow: false), closeDelay: .zero)
+    var closed = false
+    model.close = { closed = true }
+    model.start()
+    await model.waitForWork()
+    XCTAssertEqual(installedNote(model)?.contains("Hello.dmg couldn't go to the Trash"), true)
+    XCTAssertFalse(closed)
+  }
+
+  @MainActor
+  func testOnlyAFinishedWindowStartsOver() async throws {
+    let (installer, _, _, folder, image) = try makeDiskImageScenario(
+      spctl: (3, "source=Unnotarized Developer ID"))
+    let refused = await install(image, installer, values(folder, allow: false))
+    XCTAssertTrue(refused.isFinished)
+    try makeApp(in: folder, name: "Hello", version: "0.9")
+    let asking = await install(image, installer, values(folder, allow: true))
+    XCTAssertFalse(asking.isFinished)
+  }
+
+  func testFingerprintCoversTheWholeAppButNotFinderFiles() throws {
+    let app = try makeApp(in: root, name: "Hello", executable: "x")
+    let resources = app.appendingPathComponent("Contents/Frameworks/A.framework", isDirectory: true)
+    try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+    let before = FileFingerprint.app(at: app)
+    try Data().write(to: app.appendingPathComponent("Contents/.DS_Store"))
+    XCTAssertEqual(FileFingerprint.app(at: app), before)
+    try Data("new".utf8).write(to: resources.appendingPathComponent("A"))
+    XCTAssertNotEqual(FileFingerprint.app(at: app), before)
   }
 
   @MainActor
@@ -361,26 +557,27 @@ final class EasyInstallerExtensionTests: XCTestCase {
   }
 
   func testOnlyUnsignedAppsNeedTheImageChecksum() async throws {
-    let (installer, shell, _, folder, image) = try makeDiskImageScenario(
+    let (made, shell, _, folder, image) = try makeDiskImageScenario(
       spctl: (3, "rejected\nsource=no usable signature\n"))
+    var installer = made
     guard case .ready(let signed) = try await installer.prepare(source: image, installFolder: folder)
     else { return XCTFail("not prepared") }
-    installer.discard(signed)
+    await installer.discard(signed)
     XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil attach -noverify") })
     XCTAssertFalse(shell.calls.contains { $0.hasPrefix("hdiutil verify") })
 
-    shell.codesign = CLIProcessResult(
-      exitCode: 1, standardOutput: "", standardError: "Hello.app: code object is not signed at all\n")
+    installer.signature = { _ in .unsigned }
+    shell.codesign = CLIProcessResult(exitCode: 1, standardOutput: "", standardError: "")
     guard case .ready(let intact) = try await installer.prepare(source: image, installFolder: folder)
     else { return XCTFail("not prepared") }
-    installer.discard(intact)
+    await installer.discard(intact)
     XCTAssertEqual(intact.assessment, .unidentified(reason: "not signed"))
     XCTAssertTrue(shell.calls.contains("hdiutil verify \(image.path) -quiet"))
 
     shell.verifies = false
     guard case .ready(let damaged) = try await installer.prepare(source: image, installFolder: folder)
     else { return XCTFail("not prepared") }
-    installer.discard(damaged)
+    await installer.discard(damaged)
     XCTAssertEqual(damaged.assessment, .refused(reason: "The disk image is damaged"))
   }
 
@@ -434,15 +631,17 @@ final class EasyInstallerExtensionTests: XCTestCase {
   }
 
   @MainActor
-  func testReturnReplacesTheOldAppOnce() async throws {
+  func testOnlyTheDialogReplacesTheOldAppAndOnlyOnce() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
     let model = await install(image, installer, values(folder, allow: false))
 
     model.handle(.enter)
+    XCTAssertEqual(model.state, .confirming, "Return doesn't answer the question")
+    model.replace()
     XCTAssertEqual(model.state, .working(.installing))
-    model.handle(.enter)
+    model.replace()
     model.handle(.escape)
     XCTAssertEqual(model.state, .working(.installing), "nothing to cancel while files move")
     await model.waitForWork()
@@ -562,7 +761,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     try FileManager.default.moveItem(at: image, to: root.appendingPathComponent("Aside.dmg"))
     try Data("another image".utf8).write(to: image)
 
-    model.handle(.enter)
+    model.replace()
     await model.waitForWork()
     XCTAssertEqual(installedNote(model)?.contains("Hello.dmg changed since"), true)
     XCTAssertEqual(version(of: old), "1.0", "the reviewed app still installs")
@@ -618,12 +817,8 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(shell.calls, [])
   }
 
-  func testUnwritableFolderIsRefusedBeforeAnythingRuns() async throws {
-    let shell = FakeShell()
-    let installer = Installer(
-      shell: shell, workspace: FakeWorkspace().workspace,
-      stagingRoot: root.appendingPathComponent("Staging"))
-    let image = try touch("Hello.dmg")
+  func testAMissingFolderStopsBeforeCopyingButNotAManualInstall() async throws {
+    let (installer, shell, workspace, _, image) = try makeDiskImageScenario(spctl: (0, ""))
     do {
       _ = try await installer.prepare(
         source: image, installFolder: root.appendingPathComponent("Missing"))
@@ -631,7 +826,14 @@ final class EasyInstallerExtensionTests: XCTestCase {
     } catch let error as InstallerError {
       XCTAssertEqual(error, .notAFolder(root.appendingPathComponent("Missing").path))
     }
-    XCTAssertEqual(shell.calls, [])
+    XCTAssertFalse(shell.calls.contains { $0.hasPrefix("ditto") })
+    XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil detach") })
+
+    shell.license = true
+    guard case .openedManually = try await installer.prepare(
+      source: image, installFolder: root.appendingPathComponent("Missing"))
+    else { return XCTFail("not opened") }
+    XCTAssertEqual(workspace.opened, [image])
   }
 
   func testStaleStagingIsRemovedAndFreshStagingKept() throws {
@@ -723,7 +925,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(model.state, .confirming)
     try change(app)
 
-    model.handle(.enter)
+    model.replace()
     await model.waitForWork()
     XCTAssertEqual(stoppedMessage(model)?.contains("nothing was moved"), true)
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
@@ -807,6 +1009,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
       version: "1.0", sourceFingerprint: nil, existing: nil, assessment: assessment)
   }
 
+  /// `spctl` is its exit code and, after `source=`, the source it names.
   private func makeDiskImageScenario(
     spctl: (Int32, String), license: Bool = false, encrypted: Bool = false,
     volumeItems: [String] = ["Hello.app"]
@@ -825,14 +1028,18 @@ final class EasyInstallerExtensionTests: XCTestCase {
     let image = try touch("Hello.dmg")
 
     let shell = FakeShell()
-    shell.mountPoint = volume.path
+    shell.mountPoints = [volume.path]
     shell.license = license
     shell.encrypted = encrypted
-    shell.spctl = CLIProcessResult(exitCode: spctl.0, standardOutput: "", standardError: spctl.1)
+    let source = spctl.1.components(separatedBy: "source=").dropFirst().first?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    shell.spctl = CLIProcessResult(
+      exitCode: spctl.0,
+      standardOutput: Fixtures.gatekeeper(accepted: spctl.0 == 0, source: source), standardError: "")
     let workspace = FakeWorkspace()
     workspace.trashFolder = root.appendingPathComponent("Trash", isDirectory: true)
     let installer = Installer(
-      shell: shell, workspace: workspace.workspace,
+      shell: shell, workspace: workspace.workspace, signature: { _ in .certificate },
       stagingRoot: root.appendingPathComponent("Staging", isDirectory: true))
     return (installer, shell, workspace, folder, image)
   }
@@ -845,7 +1052,11 @@ final class EasyInstallerExtensionTests: XCTestCase {
 final class FakeShell: InstallerShell, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [String] = []
-  var mountPoint = "/Volumes/Fake"
+  var mountPoints = ["/Volumes/Fake"]
+  var detaches = true
+  var clearsQuarantine = true
+  /// Run just before a tool answers, by its first argument.
+  var hooks: [String: @Sendable () async -> Void] = [:]
   var license = false
   var encrypted = false
   var verifies = true
@@ -861,7 +1072,11 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
     let tool = URL(fileURLWithPath: executable).lastPathComponent
     lock.withLock { recorded.append(([tool] + arguments).joined(separator: " ")) }
     let ok = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "")
+    let failed = CLIProcessResult(exitCode: 1, standardOutput: "", standardError: "failed")
+    if let hook = arguments.first.flatMap({ hooks[$0] }) { await hook() }
     switch (tool, arguments.first) {
+    case ("hdiutil", "detach"): return detaches ? ok : failed
+    case ("xattr", _): return clearsQuarantine ? ok : failed
     case ("hdiutil", "isencrypted"):
       return CLIProcessResult(exitCode: 0, standardOutput: Fixtures.isEncrypted(encrypted), standardError: "")
     case ("hdiutil", "imageinfo"):
@@ -871,7 +1086,7 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
       return CLIProcessResult(exitCode: verifies ? 0 : 1, standardOutput: "", standardError: "")
     case ("hdiutil", "attach"):
       return CLIProcessResult(
-        exitCode: 0, standardOutput: Fixtures.attach(mountPoint: mountPoint),
+        exitCode: 0, standardOutput: Fixtures.attach(mountPoints: mountPoints),
         standardError: "hdiutil: WARNING: deprecated")
     case ("ditto", _):
       let paths = arguments.filter { !$0.hasPrefix("-") }
@@ -896,6 +1111,9 @@ final class FakeWorkspace: @unchecked Sendable {
   private var trashedURLs: [URL] = []
   var trashFolder: URL?
   var launches = true
+  var opens = true
+  var failsMovesTo: URL?
+  var failsToTrash: URL?
 
   var opened: [URL] { lock.withLock { openedURLs } }
   var launched: [URL] { lock.withLock { launchedURLs } }
@@ -903,15 +1121,21 @@ final class FakeWorkspace: @unchecked Sendable {
 
   var workspace: InstallerWorkspace {
     InstallerWorkspace(
-      open: { url in self.lock.withLock { self.openedURLs.append(url) }; return true },
+      open: { url in self.lock.withLock { self.openedURLs.append(url) }; return self.opens },
       launchApp: { url in self.lock.withLock { self.launchedURLs.append(url) }; return self.launches },
       // Moves into a test folder, never the real Trash.
       trash: { url in
+        if url == self.failsToTrash { throw CocoaError(.fileWriteNoPermission) }
         let folder = try XCTUnwrap(self.trashFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(
-          at: url, to: folder.appendingPathComponent(UUID().uuidString + url.lastPathComponent))
+        let trashed = folder.appendingPathComponent(UUID().uuidString + url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: trashed)
         self.lock.withLock { self.trashedURLs.append(url) }
+        return trashed
+      },
+      move: { source, destination in
+        if destination.path == self.failsMovesTo?.path { throw CocoaError(.fileWriteOutOfSpace) }
+        try FileManager.default.moveItem(at: source, to: destination)
       }
     )
   }
@@ -962,8 +1186,44 @@ enum Fixtures {
     """
   }
 
-  static func attach(mountPoint: String) -> String {
+  /// From `spctl --assess --raw` on macOS 27.2.1.
+  static func gatekeeper(accepted: Bool, source: String?) -> String {
     """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+    	<key>assessment:authority</key>
+    	<dict>
+    		<key>assessment:authority:flags</key>
+    		<integer>0</integer>
+    		\(source.map { "<key>assessment:authority:source</key><string>\($0)</string>" } ?? "")
+    	</dict>
+    	<key>assessment:remote</key>
+    	<true/>
+    	<key>assessment:verdict</key>
+    	<\(accepted ? "true" : "false")/>
+    </dict>
+    </plist>
+    """
+  }
+
+  static func attach(mountPoint: String) -> String { attach(mountPoints: [mountPoint]) }
+
+  static func attach(mountPoints: [String]) -> String {
+    let volumes = mountPoints.enumerated().map { index, path in
+      """
+      <dict>
+      	<key>dev-entry</key>
+      	<string>/dev/disk7s\(index + 1)</string>
+      	<key>mount-point</key>
+      	<string>\(path)</string>
+      	<key>volume-kind</key>
+      	<string>apfs</string>
+      </dict>
+      """
+    }.joined(separator: "\n")
+    return """
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
     <plist version="1.0">
@@ -978,18 +1238,7 @@ enum Fixtures {
     			<key>potentially-mountable</key>
     			<false/>
     		</dict>
-    		<dict>
-    			<key>content-hint</key>
-    			<string>41504653-0000-11AA-AA11-00306543ECAC</string>
-    			<key>dev-entry</key>
-    			<string>/dev/disk7s1</string>
-    			<key>mount-point</key>
-    			<string>\(mountPoint)</string>
-    			<key>potentially-mountable</key>
-    			<true/>
-    			<key>volume-kind</key>
-    			<string>apfs</string>
-    		</dict>
+    \(volumes)
     	</array>
     </dict>
     </plist>

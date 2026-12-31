@@ -18,7 +18,9 @@ final class InstallWindowModel {
   enum Key { case enter, escape }
 
   let image: URL
-  private(set) var state = State.working(.opening)
+  private(set) var state = State.working(.opening) {
+    didSet { if isFinished { reportOutcome() } }
+  }
   private(set) var prepared: PreparedInstall?
   /// The app's name once the image is open; the image's until then.
   private(set) var name: String
@@ -31,6 +33,8 @@ final class InstallWindowModel {
   @ObservationIgnored private let values: EasyInstallerSettings.Values
   @ObservationIgnored private let closeDelay: Duration
   @ObservationIgnored private var work: Task<Void, Never>?
+  @ObservationIgnored private var isClosed = false
+  @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
   init(
     image: URL, installer: Installer, values: EasyInstallerSettings.Values,
@@ -55,6 +59,36 @@ final class InstallWindowModel {
 
   func waitForWork() async { await work?.value }
 
+  /// Whether the window only shows a result. Running Install App again then starts over.
+  var isFinished: Bool {
+    switch state {
+    case .installed, .stopped: true
+    case .working, .confirming, .cancelling: false
+    }
+  }
+
+  /// Waits until the app is installed, the install stopped, or the window closed. Cancelling the wait
+  /// cancels the install.
+  func waitForOutcome() async {
+    await withTaskCancellationHandler {
+      if isFinished || isClosed { return }
+      await withCheckedContinuation { waiting.append($0) }
+    } onCancel: {
+      Task { @MainActor in if !self.isFinished { self.handle(.escape) } }
+    }
+  }
+
+  /// How Tuna records the install.
+  var completion: CommandTaskCompletion {
+    if case .stopped(Self.notInstalled, let message) = state { return .failure(message: message) }
+    return .successWithoutResult()
+  }
+
+  private func reportOutcome() {
+    waiting.forEach { $0.resume() }
+    waiting = []
+  }
+
   private func prepare() async {
     let outcome: PrepareOutcome
     do {
@@ -72,14 +106,14 @@ final class InstallWindowModel {
         message: "\(reason), so Easy Installer opened \(image.lastPathComponent) for you.")
     case .ready(let prepared):
       guard !Task.isCancelled else {
-        installer.discard(prepared)
+        await installer.discard(prepared)
         return fail(CancellationError())
       }
       self.prepared = prepared
       if let refusal = InstallerMessages.refusal(
         for: prepared, allowFromAnywhere: values.allowFromAnywhere)
       {
-        installer.discard(prepared)
+        await installer.discard(prepared)
         state = .stopped(title: Self.notInstalled, message: refusal)
       } else if prepared.replacesExisting {
         state = .confirming
@@ -106,11 +140,11 @@ final class InstallWindowModel {
         trashSource: true)
       state = .installed(note: InstallerMessages.installedNote(result, prepared: prepared))
       // The app opening is the sign it worked. Stay only when there is something to read.
-      guard result.opened, !result.sourceChanged else { return }
+      guard result.opened, !result.sourceChanged, result.sourceTrashError == nil else { return }
       try? await Task.sleep(for: closeDelay)
       if !Task.isCancelled { close() }
     } catch {
-      installer.discard(prepared)
+      await installer.discard(prepared)
       fail(error)
     }
   }
@@ -151,7 +185,8 @@ final class InstallWindowModel {
 
   func handle(_ key: Key) {
     switch (state, key) {
-    case (.confirming, .enter): replace()
+    // The system's dialog asks, and Return must not answer it.
+    case (.confirming, .enter): break
     // Files are moving, and that is quick: there is nothing left to cancel.
     case (.working(.installing), _), (.cancelling, _), (.working, .enter): break
     case (.working, .escape):
@@ -164,10 +199,12 @@ final class InstallWindowModel {
 
   /// However the window closed, an unfinished install stops and leaves no staging copy.
   func windowClosed() {
+    isClosed = true
     work?.cancel()
     if state == .confirming, let prepared {
-      installer.discard(prepared)
       state = .cancelling
+      work = Task { await installer.discard(prepared) }
     }
+    reportOutcome()
   }
 }

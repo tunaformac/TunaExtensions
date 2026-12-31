@@ -20,6 +20,16 @@ struct InstallWindowView: View {
       footer
     }
     .padding(24)
+    // The system's own dialog. A destructive button is never the default, so Return can't press it.
+    .confirmationDialog(
+      title, isPresented: Binding(get: { model.state == .confirming }, set: { _ in }),
+      titleVisibility: .visible
+    ) {
+      Button("Replace", role: .destructive) { model.replace() }
+      Button("Cancel", role: .cancel) { if model.state == .confirming { model.handle(.escape) } }
+    } message: {
+      Text([versions, replaceMessage].compactMap { $0 }.joined(separator: "\n\n"))
+    }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .modifier(InstallGlass())
   }
@@ -57,13 +67,15 @@ struct InstallWindowView: View {
     switch model.state {
     case .working(let step): progress(step.title)
     case .cancelling: progress("Cancelling…")
-    case .confirming:
-      if let prepared = model.prepared {
-        message(
-          "The copy in \(prepared.destination.deletingLastPathComponent().path) moves to the Trash, and so does \(prepared.source.lastPathComponent).")
-      }
+    case .confirming: EmptyView()
     case .installed(let note): message(note)
     case .stopped(_, let text): message(text)
+    }
+  }
+
+  private var replaceMessage: String? {
+    model.prepared.map {
+      "The copy in \($0.destination.deletingLastPathComponent().path) moves to the Trash, and so does \($0.source.lastPathComponent)."
     }
   }
 
@@ -82,11 +94,8 @@ struct InstallWindowView: View {
   @ViewBuilder private var footer: some View {
     HStack(spacing: 10) {
       switch model.state {
-      case .working(.installing), .cancelling: EmptyView()
+      case .working(.installing), .cancelling, .confirming: EmptyView()
       case .working: button("Cancel", hint: "Esc") { model.handle(.escape) }
-      case .confirming:
-        button("Cancel", hint: "Esc") { model.handle(.escape) }
-        button("Replace", hint: "↩") { model.handle(.enter) }.buttonStyle(.borderedProminent)
       case .installed, .stopped: button("Close", hint: "Esc") { model.handle(.escape) }
       }
     }

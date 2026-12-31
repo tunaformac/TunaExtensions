@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import TunaKit
 
 /// Runs the macOS command-line tools Easy Installer relies on. Tests replace it with a fake.
@@ -49,6 +50,12 @@ enum Timeouts {
 
 // MARK: - Disk images
 
+/// An attached disk image. Cleanup uses the device, because another volume can take over a mount path.
+struct AttachedImage: Equatable, Sendable {
+  var device: String
+  var mountPoints: [URL]
+}
+
 struct DiskImageInfo: Equatable, Sendable {
   var hasLicenseAgreement: Bool
   var isEncrypted: Bool
@@ -78,17 +85,23 @@ enum DiskImageParser {
     return root["encrypted"] as? Bool ?? false
   }
 
-  /// The mount points `hdiutil attach -plist` reports, in order.
-  static func mountPoints(fromAttachPlist data: Data) throws -> [URL] {
+  /// Reads `hdiutil attach -plist`: the whole image's device, which it lists first, and every volume it
+  /// mounted. An image can attach without mounting any.
+  static func attachedImage(fromAttachPlist data: Data) throws -> AttachedImage {
     guard
       let root = try PropertyListSerialization.propertyList(from: data, format: nil)
         as? [String: Any],
       let entities = root["system-entities"] as? [[String: Any]]
     else { throw InstallerError.unreadableToolOutput("hdiutil attach") }
-    return entities.compactMap { entity in
+    let devices = entities.compactMap { $0["dev-entry"] as? String }
+    guard let device = devices.first(where: { $0.hasPrefix("/dev/") }) else {
+      throw InstallerError.unreadableToolOutput("hdiutil attach")
+    }
+    let mountPoints = entities.compactMap { entity -> URL? in
       guard let path = entity["mount-point"] as? String, !path.isEmpty else { return nil }
       return URL(fileURLWithPath: path, isDirectory: true)
     }
+    return AttachedImage(device: device, mountPoints: mountPoints)
   }
 
   /// `hdiutil` prints its plist on standard output, sometimes after warnings. Keep the plist only.
@@ -123,50 +136,70 @@ enum Assessment: Equatable, Sendable {
   }
 }
 
+/// How the app itself is signed. Read from the Security framework, because the messages of `codesign`
+/// contain the app's file name, which could imitate any answer.
+enum SignatureKind: Equatable, Sendable {
+  case unsigned
+  /// Signed, but with no certificate.
+  case adHoc
+  case certificate
+  case unreadable
+
+  static func of(_ app: URL) -> SignatureKind {
+    var code: SecStaticCode?
+    var information: CFDictionary?
+    guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+      SecCodeCopySigningInformation(
+        code, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
+      let values = information as? [String: Any]
+    else { return .unreadable }
+    // Security leaves the identifier out only for unsigned code.
+    guard values[kSecCodeInfoIdentifier as String] != nil else { return .unsigned }
+    guard let flags = values[kSecCodeInfoFlags as String] as? UInt32 else { return .unreadable }
+    return flags & SecCodeSignatureFlags.adhoc.rawValue != 0 ? .adHoc : .certificate
+  }
+}
+
 enum AssessmentParser {
-  /// Combines `codesign --verify --deep --strict` and `spctl --assess -vv --type execute`.
-  static func assessment(codesign: CLIProcessResult, spctl: CLIProcessResult) -> Assessment {
-    let unsigned = isUnsigned(codesign)
-    if !codesign.succeeded && !unsigned {
+  /// Combines the kind of signature, whether `codesign --verify --deep --strict` succeeded, and
+  /// `spctl --assess --raw --type execute`.
+  static func assessment(
+    signature: SignatureKind, codesign: CLIProcessResult, spctl: CLIProcessResult
+  ) -> Assessment {
+    // Only a wholly unsigned app may fail this. A signed one with a damaged part may not.
+    if signature == .unreadable || (signature != .unsigned && !codesign.succeeded) {
       return .refused(reason: "The app is damaged or its signature is invalid")
     }
-
-    let spctlText = spctl.standardError + "\n" + spctl.standardOutput
-    let source = value(of: "source", in: spctlText)
-    if spctl.exitCode == 0 {
-      return .trusted(source: source ?? "Accepted by macOS")
+    let answer = gatekeeper(spctl.standardOutput)
+    if spctl.exitCode == 0, answer?.accepted == true {
+      return .trusted(source: answer?.source ?? "Accepted by macOS")
     }
-    if spctlText.localizedCaseInsensitiveContains("revoked") {
+    if spctl.standardError.localizedCaseInsensitiveContains("revoked") {
       return .refused(reason: "The developer's certificate was revoked")
     }
-    if unsigned {
-      return .unidentified(reason: "not signed")
+    guard spctl.exitCode == 3, let answer, !answer.accepted else {
+      return .refused(reason: "macOS couldn't check the app")
     }
-    // Only these `spctl` sources mean "macOS doesn't know this developer". Anything else it
-    // rejects is refused, so an unexpected answer never becomes an install.
-    switch source {
-    case "Unnotarized Developer ID": return .unidentified(reason: "not notarized")
-    case "no usable signature": return .unidentified(reason: "not signed")
-    case nil where codesign.succeeded && spctl.exitCode == 3:
-      // An ad-hoc signature: intact, but from no identifiable developer.
+    // Only these answers mean "macOS doesn't know this developer". Anything else it rejects is
+    // refused, so an unexpected answer never becomes an install.
+    switch (signature, answer.source) {
+    case (.unsigned, "no usable signature"): return .unidentified(reason: "not signed")
+    case (.adHoc, nil), (.adHoc, "no usable signature"):
       return .unidentified(reason: "ad-hoc signed")
+    case (.certificate, "Unnotarized Developer ID"): return .unidentified(reason: "not notarized")
     default:
-      return .refused(reason: "macOS rejected the app (\(source ?? "no reason given"))")
+      return .refused(reason: "macOS rejected the app (\(answer.source ?? "no reason given"))")
     }
   }
 
-  static func isUnsigned(_ codesign: CLIProcessResult) -> Bool {
-    (codesign.standardError + codesign.standardOutput).contains("code object is not signed at all")
-  }
-
-  static func value(of key: String, in text: String) -> String? {
-    for line in text.split(whereSeparator: \.isNewline) {
-      let trimmed = line.trimmingCharacters(in: .whitespaces)
-      if trimmed.hasPrefix("\(key)=") {
-        let value = trimmed.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces)
-        return value.isEmpty ? nil : value
-      }
-    }
-    return nil
+  /// The property list `spctl --raw` prints, whose fields don't mix with the app's file name.
+  private static func gatekeeper(_ output: String) -> (accepted: Bool, source: String?)? {
+    guard
+      let root = try? PropertyListSerialization.propertyList(from: Data(output.utf8), format: nil)
+        as? [String: Any],
+      let accepted = root["assessment:verdict"] as? Bool
+    else { return nil }
+    let authority = root["assessment:authority"] as? [String: Any]
+    return (accepted, authority?["assessment:authority:source"] as? String)
   }
 }
