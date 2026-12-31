@@ -8,6 +8,7 @@ BrewExtension
 ChromeExtension
 CleanShotExtension
 CloudShareExtension
+EasyInstallerExtension
 FancyTextExtension
 TunaGitHub
 GiphyExtension

@@ -17,6 +17,9 @@
       location = "group:CloudShareExtension/CloudShareExtension.xcodeproj">
    </FileRef>
    <FileRef
+      location = "group:EasyInstallerExtension/EasyInstallerExtension.xcodeproj">
+   </FileRef>
+   <FileRef
       location = "group:FancyTextExtension/FancyTextExtension.xcodeproj">
    </FileRef>
    <FileRef
