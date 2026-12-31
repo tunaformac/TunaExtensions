@@ -39,7 +39,7 @@ enum Tool {
 }
 
 enum Timeouts {
-  /// Attaching verifies the image's checksums, which takes a while for large images.
+  /// Also for verifying the image's checksum, which takes a while for large images.
   static let attach: TimeInterval = 300
   static let detach: TimeInterval = 60
   static let copy: TimeInterval = 600
@@ -126,8 +126,7 @@ enum Assessment: Equatable, Sendable {
 enum AssessmentParser {
   /// Combines `codesign --verify --deep --strict` and `spctl --assess -vv --type execute`.
   static func assessment(codesign: CLIProcessResult, spctl: CLIProcessResult) -> Assessment {
-    let codesignText = (codesign.standardError + codesign.standardOutput)
-    let unsigned = codesignText.contains("code object is not signed at all")
+    let unsigned = isUnsigned(codesign)
     if !codesign.succeeded && !unsigned {
       return .refused(reason: "The app is damaged or its signature is invalid")
     }
@@ -154,6 +153,10 @@ enum AssessmentParser {
     default:
       return .refused(reason: "macOS rejected the app (\(source ?? "no reason given"))")
     }
+  }
+
+  static func isUnsigned(_ codesign: CLIProcessResult) -> Bool {
+    (codesign.standardError + codesign.standardOutput).contains("code object is not signed at all")
   }
 
   static func value(of key: String, in text: String) -> String? {

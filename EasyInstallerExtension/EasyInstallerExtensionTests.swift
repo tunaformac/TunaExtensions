@@ -347,13 +347,51 @@ final class EasyInstallerExtensionTests: XCTestCase {
   }
 
   @MainActor
+  func testTheWindowNamesTheAppWhileItIsBeingChecked() async throws {
+    let (installer, shell, _, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values(folder, allow: false), closeDelay: .zero)
+    XCTAssertEqual(model.name, "Hello.dmg")
+    var seen: [String?] = []
+    shell.onSpctl = { await MainActor.run { seen = [model.name, model.version] } }
+    model.start()
+    await model.waitForWork()
+    XCTAssertEqual(seen, ["Hello", "1.0"])
+  }
+
+  func testOnlyUnsignedAppsNeedTheImageChecksum() async throws {
+    let (installer, shell, _, folder, image) = try makeDiskImageScenario(
+      spctl: (3, "rejected\nsource=no usable signature\n"))
+    guard case .ready(let signed) = try await installer.prepare(source: image, installFolder: folder)
+    else { return XCTFail("not prepared") }
+    installer.discard(signed)
+    XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil attach -noverify") })
+    XCTAssertFalse(shell.calls.contains { $0.hasPrefix("hdiutil verify") })
+
+    shell.codesign = CLIProcessResult(
+      exitCode: 1, standardOutput: "", standardError: "Hello.app: code object is not signed at all\n")
+    guard case .ready(let intact) = try await installer.prepare(source: image, installFolder: folder)
+    else { return XCTFail("not prepared") }
+    installer.discard(intact)
+    XCTAssertEqual(intact.assessment, .unidentified(reason: "not signed"))
+    XCTAssertTrue(shell.calls.contains("hdiutil verify \(image.path) -quiet"))
+
+    shell.verifies = false
+    guard case .ready(let damaged) = try await installer.prepare(source: image, installFolder: folder)
+    else { return XCTFail("not prepared") }
+    installer.discard(damaged)
+    XCTAssertEqual(damaged.assessment, .refused(reason: "The disk image is damaged"))
+  }
+
+  @MainActor
   func testStepsAreReportedInOrder() async throws {
     let (installer, _, _, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     var steps: [InstallStep] = []
-    _ = try await installer.prepare(source: image, installFolder: folder) { step in
-      await MainActor.run { steps.append(step) }
-    }
+    _ = try await installer.prepare(
+      source: image, installFolder: folder,
+      onStep: { step in await MainActor.run { steps.append(step) } })
     XCTAssertEqual(steps, [.copying, .checking])
   }
 
@@ -810,6 +848,7 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
   var mountPoint = "/Volumes/Fake"
   var license = false
   var encrypted = false
+  var verifies = true
   var spctl = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "accepted")
   var onSpctl: (@Sendable () async -> Void)?
   var codesign = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "")
@@ -828,6 +867,8 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
     case ("hdiutil", "imageinfo"):
       return CLIProcessResult(
         exitCode: 0, standardOutput: Fixtures.imageInfo(license: license), standardError: "")
+    case ("hdiutil", "verify"):
+      return CLIProcessResult(exitCode: verifies ? 0 : 1, standardOutput: "", standardError: "")
     case ("hdiutil", "attach"):
       return CLIProcessResult(
         exitCode: 0, standardOutput: Fixtures.attach(mountPoint: mountPoint),

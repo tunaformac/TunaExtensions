@@ -20,6 +20,9 @@ final class InstallWindowModel {
   let image: URL
   private(set) var state = State.working(.opening)
   private(set) var prepared: PreparedInstall?
+  /// The app's name once the image is open; the image's until then.
+  private(set) var name: String
+  private(set) var version: String?
   private(set) var icon: NSImage
 
   /// Closes the window.
@@ -37,6 +40,7 @@ final class InstallWindowModel {
     self.installer = installer
     self.values = values
     self.closeDelay = closeDelay
+    name = image.lastPathComponent
     icon = NSWorkspace.shared.icon(forFile: image.path)
   }
 
@@ -54,9 +58,10 @@ final class InstallWindowModel {
   private func prepare() async {
     let outcome: PrepareOutcome
     do {
-      outcome = try await installer.prepare(source: image, installFolder: values.installFolder) {
-        [weak self] step in await self?.show(step)
-      }
+      outcome = try await installer.prepare(
+        source: image, installFolder: values.installFolder,
+        onFound: { [weak self] app in await self?.show(app) },
+        onStep: { [weak self] step in await self?.show(step) })
     } catch {
       return fail(error)
     }
@@ -71,7 +76,6 @@ final class InstallWindowModel {
         return fail(CancellationError())
       }
       self.prepared = prepared
-      icon = Self.icon(of: prepared.stagedApp)
       if let refusal = InstallerMessages.refusal(
         for: prepared, allowFromAnywhere: values.allowFromAnywhere)
       {
@@ -120,6 +124,13 @@ final class InstallWindowModel {
       if let image = NSImage(contentsOf: icns) { return image }
     }
     return NSWorkspace.shared.icon(forFile: app.path)
+  }
+
+  private func show(_ app: URL) {
+    let info = Installer.infoDictionary(of: app)
+    name = Installer.displayName(of: app, info: info)
+    version = info?["CFBundleShortVersionString"] as? String
+    icon = Self.icon(of: app)
   }
 
   private func show(_ step: InstallStep) {

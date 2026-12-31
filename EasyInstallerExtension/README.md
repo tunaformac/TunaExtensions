@@ -17,6 +17,8 @@ Select a `.dmg` file and run **Install App**. A small window opens and shows eac
 2. It copies the app to a staging folder and unmounts the image.
 3. It runs the check macOS runs: `codesign --verify --deep --strict` and
    `spctl --assess --type execute`.
+   It mounts the image without reading all of it to check its checksum, because `codesign` checks
+   every file of a signed app. If the app isn't signed, it checks the image as well.
 4. It moves the app to the install folder.
 5. It moves the disk image to the Trash and opens the app. The window then closes by itself.
 

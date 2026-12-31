@@ -24,7 +24,7 @@ struct InstallWindowView: View {
     .modifier(InstallGlass())
   }
 
-  private var name: String { model.prepared?.displayName ?? model.image.lastPathComponent }
+  private var name: String { model.name }
 
   private var title: String {
     switch model.state {
@@ -36,12 +36,13 @@ struct InstallWindowView: View {
   }
 
   private var versions: String? {
-    guard let prepared = model.prepared else { return nil }
-    let new = prepared.version ?? "unknown version"
-    if model.state == .confirming { return "\(prepared.existingVersion ?? "unknown version") → \(new)" }
+    if model.state == .confirming {
+      let unknown = "unknown version"
+      return "\(model.prepared?.existingVersion ?? unknown) → \(model.version ?? unknown)"
+    }
     // The title doesn't name the app here.
-    if case .stopped = model.state { return "\(name) \(prepared.version ?? "")" }
-    return prepared.version.map { "Version \($0)" }
+    if case .stopped = model.state { return "\(name) \(model.version ?? "")" }
+    return model.version.map { "Version \($0)" }
   }
 
   private func symbol(for assessment: Assessment) -> String {

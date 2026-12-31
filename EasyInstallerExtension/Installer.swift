@@ -220,9 +220,12 @@ struct Installer: Sendable {
   // MARK: Prepare
 
   typealias StepHandler = @Sendable (InstallStep) async -> Void
+  /// Gets the app on the mounted image, before it is copied or checked.
+  typealias FoundHandler = @Sendable (URL) async -> Void
 
   func prepare(
-    source: URL, installFolder: URL, onStep: StepHandler = { _ in }
+    source: URL, installFolder: URL, onFound: FoundHandler = { _ in },
+    onStep: StepHandler = { _ in }
   ) async throws -> PrepareOutcome {
     let fileManager = FileManager.default
     guard DiskImage.isDiskImage(source) else {
@@ -234,11 +237,12 @@ struct Installer: Sendable {
     try checkFolder(installFolder)
     removeStaleStaging()
 
-    return try await prepareDiskImage(source, installFolder: installFolder, onStep: onStep)
+    return try await prepareDiskImage(
+      source, installFolder: installFolder, onFound: onFound, onStep: onStep)
   }
 
   private func prepareDiskImage(
-    _ image: URL, installFolder: URL, onStep: StepHandler
+    _ image: URL, installFolder: URL, onFound: FoundHandler, onStep: StepHandler
   ) async throws -> PrepareOutcome {
     // Taken before the image is read, so a swap at any later point is noticed.
     let sourceFingerprint = FileFingerprint.file(at: image)
@@ -257,24 +261,37 @@ struct Installer: Sendable {
       await detach(mountPoint)
       return await openManually(image, reason: reason)
     case .installApp(let app):
-      var staging: URL?
+      let folder: URL
+      let staged: URL
       do {
         try Task.checkCancellation()
+        await onFound(app)
         await onStep(.copying)
-        let folder = try makeStagingDirectory()
-        staging = folder
-        let staged = folder.appendingPathComponent(app.lastPathComponent, isDirectory: true)
-        try await run(Tool.ditto, [app.path, staged.path], timeout: Timeouts.copy)
-        await detach(mountPoint)
-        try Task.checkCancellation()
-        await onStep(.checking)
-        return .ready(
-          try await check(
-            staged, source: image, sourceFingerprint: sourceFingerprint, staging: folder,
-            installFolder: installFolder))
+        folder = try makeStagingDirectory()
+        staged = folder.appendingPathComponent(app.lastPathComponent, isDirectory: true)
+        do {
+          try await run(Tool.ditto, [app.path, staged.path], timeout: Timeouts.copy)
+        } catch {
+          try? FileManager.default.removeItem(at: folder)
+          throw error
+        }
       } catch {
         await detach(mountPoint)
-        if let staging { try? FileManager.default.removeItem(at: staging) }
+        throw error
+      }
+      // The copy is all the check needs, so the image can unmount meanwhile.
+      async let detached: Void = detach(mountPoint)
+      do {
+        try Task.checkCancellation()
+        await onStep(.checking)
+        let prepared = try await check(
+          staged, source: image, sourceFingerprint: sourceFingerprint, staging: folder,
+          installFolder: installFolder)
+        await detached
+        return .ready(prepared)
+      } catch {
+        await detached
+        try? FileManager.default.removeItem(at: folder)
         throw error
       }
     }
@@ -283,7 +300,7 @@ struct Installer: Sendable {
   private func check(
     _ app: URL, source: URL, sourceFingerprint: FileFingerprint?, staging: URL, installFolder: URL
   ) async throws -> PreparedInstall {
-    let assessment = try await assess(app)
+    let assessment = try await assess(app, from: source)
     let destination = installFolder.appendingPathComponent(
       app.lastPathComponent, isDirectory: true)
     let info = Self.infoDictionary(of: app)
@@ -293,14 +310,18 @@ struct Installer: Sendable {
       stagingDirectory: staging,
       stagedApp: app,
       destination: destination,
-      displayName: (info?["CFBundleDisplayName"] as? String)
-        ?? (info?["CFBundleName"] as? String)
-        ?? app.deletingPathExtension().lastPathComponent,
+      displayName: Self.displayName(of: app, info: info),
       version: info?["CFBundleShortVersionString"] as? String,
       sourceFingerprint: sourceFingerprint,
       existing: FileFingerprint.app(at: destination),
       assessment: assessment
     )
+  }
+
+  static func displayName(of app: URL, info: [String: Any]?) -> String {
+    (info?["CFBundleDisplayName"] as? String)
+      ?? (info?["CFBundleName"] as? String)
+      ?? app.deletingPathExtension().lastPathComponent
   }
 
   /// Reads Info.plist directly. `Bundle(url:)` caches by path, so it would report the old version
@@ -386,11 +407,18 @@ struct Installer: Sendable {
 
   // MARK: Tools
 
-  func assess(_ app: URL) async throws -> Assessment {
-    let codesign = try await shell.run(
+  func assess(_ app: URL, from image: URL) async throws -> Assessment {
+    async let signature = shell.run(
       Tool.codesign, ["--verify", "--deep", "--strict", app.path], timeout: Timeouts.assess)
-    let spctl = try await shell.run(
+    async let gatekeeper = shell.run(
       Tool.spctl, ["--assess", "-vv", "--type", "execute", app.path], timeout: Timeouts.assess)
+    let (codesign, spctl) = try await (signature, gatekeeper)
+    // Nothing in an unsigned app shows whether it is intact, so here the image's checksum is needed.
+    if AssessmentParser.isUnsigned(codesign) {
+      let checksum = try await shell.run(
+        Tool.hdiutil, ["verify", image.path, "-quiet"], timeout: Timeouts.attach)
+      guard checksum.succeeded else { return .refused(reason: "The disk image is damaged") }
+    }
     return AssessmentParser.assessment(codesign: codesign, spctl: spctl)
   }
 
@@ -408,10 +436,13 @@ struct Installer: Sendable {
       fromPlist: DiskImageParser.plistData(from: result.standardOutput))
   }
 
+  /// Skips the image's checksum, which means reading all of it and is most of the wait. `codesign`
+  /// checks every file of a signed app after the copy, so a damaged one is still refused, and `assess`
+  /// checks the image when the app is unsigned.
   private func attach(_ image: URL) async throws -> URL {
     let result = try await run(
       Tool.hdiutil,
-      ["attach", "-nobrowse", "-readonly", "-noautoopen", "-plist", image.path],
+      ["attach", "-noverify", "-nobrowse", "-readonly", "-noautoopen", "-plist", image.path],
       timeout: Timeouts.attach)
     let mountPoints = try DiskImageParser.mountPoints(
       fromAttachPlist: DiskImageParser.plistData(from: result.standardOutput))
