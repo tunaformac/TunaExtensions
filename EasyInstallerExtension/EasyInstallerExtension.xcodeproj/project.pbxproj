@@ -10,7 +10,10 @@
 		F10000030000000000000001 /* EasyInstallerActionsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000040000000000000001 /* EasyInstallerActionsCatalog.swift */; };
 		F10000050000000000000001 /* Installer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000060000000000000001 /* Installer.swift */; };
 		F10000070000000000000001 /* InstallerShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000080000000000000001 /* InstallerShell.swift */; };
-		F10000430000000000000001 /* InstallerItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000440000000000000001 /* InstallerItems.swift */; };
+		F10000430000000000000001 /* InstallerMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000440000000000000001 /* InstallerMessages.swift */; };
+		F10000600000000000000001 /* InstallWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000700000000000000001 /* InstallWindow.swift */; };
+		F10000610000000000000001 /* InstallWindowModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000710000000000000001 /* InstallWindowModel.swift */; };
+		F10000620000000000000001 /* InstallWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000720000000000000001 /* InstallWindowView.swift */; };
 		F10000110000000000000001 /* EasyInstallerExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000120000000000000001 /* EasyInstallerExtensionTests.swift */; };
 		F10000130000000000000001 /* EasyInstallerExtension.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F10000140000000000000001 /* EasyInstallerExtension.framework */; };
 /* End PBXBuildFile section */
@@ -30,7 +33,10 @@
 		F10000040000000000000001 /* EasyInstallerActionsCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyInstallerActionsCatalog.swift; sourceTree = "<group>"; };
 		F10000060000000000000001 /* Installer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Installer.swift; sourceTree = "<group>"; };
 		F10000080000000000000001 /* InstallerShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerShell.swift; sourceTree = "<group>"; };
-		F10000440000000000000001 /* InstallerItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerItems.swift; sourceTree = "<group>"; };
+		F10000440000000000000001 /* InstallerMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallerMessages.swift; sourceTree = "<group>"; };
+		F10000700000000000000001 /* InstallWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallWindow.swift; sourceTree = "<group>"; };
+		F10000710000000000000001 /* InstallWindowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallWindowModel.swift; sourceTree = "<group>"; };
+		F10000720000000000000001 /* InstallWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallWindowView.swift; sourceTree = "<group>"; };
 		F10000120000000000000001 /* EasyInstallerExtensionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EasyInstallerExtensionTests.swift; sourceTree = "<group>"; };
 		F10000140000000000000001 /* EasyInstallerExtension.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = EasyInstallerExtension.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000180000000000000001 /* EasyInstallerExtensionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EasyInstallerExtensionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -58,7 +64,10 @@
 				F10000020000000000000001 /* EasyInstallerExtension.swift */,
 				F10000040000000000000001 /* EasyInstallerActionsCatalog.swift */,
 				F10000060000000000000001 /* Installer.swift */,
-				F10000440000000000000001 /* InstallerItems.swift */,
+				F10000440000000000000001 /* InstallerMessages.swift */,
+				F10000700000000000000001 /* InstallWindow.swift */,
+				F10000710000000000000001 /* InstallWindowModel.swift */,
+				F10000720000000000000001 /* InstallWindowView.swift */,
 				F10000080000000000000001 /* InstallerShell.swift */,
 				F10000190000000000000001 /* Info.plist */,
 			);
@@ -148,7 +157,10 @@
 				F10000010000000000000001 /* EasyInstallerExtension.swift in Sources */,
 				F10000030000000000000001 /* EasyInstallerActionsCatalog.swift in Sources */,
 				F10000050000000000000001 /* Installer.swift in Sources */,
-				F10000430000000000000001 /* InstallerItems.swift in Sources */,
+				F10000430000000000000001 /* InstallerMessages.swift in Sources */,
+				F10000600000000000000001 /* InstallWindow.swift in Sources */,
+				F10000610000000000000001 /* InstallWindowModel.swift in Sources */,
+				F10000620000000000000001 /* InstallWindowView.swift in Sources */,
 				F10000070000000000000001 /* InstallerShell.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

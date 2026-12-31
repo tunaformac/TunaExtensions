@@ -23,7 +23,7 @@ enum InstallerError: LocalizedError, Equatable {
     case .unreadableToolOutput(let tool): return "Couldn't read the output of \(tool)"
     case .toolFailed(let tool, let message): return "\(tool) failed: \(message)"
     case .noMountPoint: return "The disk image has no volume that macOS could open"
-    case .refused(let reason): return "Not installed. \(reason)."
+    case .refused(let reason): return "\(reason)."
     case .notAFolder(let path): return "\(path) is not a folder"
     case .destinationNotWritable(let path):
       return "You can't write to \(path). Choose another folder in Easy Installer's settings."
@@ -34,7 +34,7 @@ enum InstallerError: LocalizedError, Equatable {
       return "Couldn't install \(name): \(message)"
     case .destinationChanged(let name, let folder):
       return
-        "Not installed. \(name) in \(folder) changed after Easy Installer checked it, so nothing was moved. Run Install App again to review what's there now."
+        "\(name) in \(folder) changed after Easy Installer checked it, so nothing was moved. Run Install App again to review what's there now."
     }
   }
 }
@@ -155,6 +155,20 @@ struct PreparedInstall: Sendable, Equatable {
   var existingVersion: String? { existing?.version }
 }
 
+/// Where an install is, for the window.
+enum InstallStep: Sendable, Equatable {
+  case opening, copying, checking, installing
+
+  var title: String {
+    switch self {
+    case .opening: "Opening the disk image…"
+    case .copying: "Copying the app…"
+    case .checking: "Checking the app with macOS…"
+    case .installing: "Moving the app into place…"
+    }
+  }
+}
+
 enum PrepareOutcome: Sendable {
   case ready(PreparedInstall)
   /// Easy Installer opened the file the usual way, because it couldn't install it safely.
@@ -205,7 +219,11 @@ struct Installer: Sendable {
 
   // MARK: Prepare
 
-  func prepare(source: URL, installFolder: URL) async throws -> PrepareOutcome {
+  typealias StepHandler = @Sendable (InstallStep) async -> Void
+
+  func prepare(
+    source: URL, installFolder: URL, onStep: StepHandler = { _ in }
+  ) async throws -> PrepareOutcome {
     let fileManager = FileManager.default
     guard DiskImage.isDiskImage(source) else {
       throw InstallerError.unsupportedFile(source.lastPathComponent)
@@ -216,10 +234,12 @@ struct Installer: Sendable {
     try checkFolder(installFolder)
     removeStaleStaging()
 
-    return try await prepareDiskImage(source, installFolder: installFolder)
+    return try await prepareDiskImage(source, installFolder: installFolder, onStep: onStep)
   }
 
-  private func prepareDiskImage(_ image: URL, installFolder: URL) async throws -> PrepareOutcome {
+  private func prepareDiskImage(
+    _ image: URL, installFolder: URL, onStep: StepHandler
+  ) async throws -> PrepareOutcome {
     // Taken before the image is read, so a swap at any later point is noticed.
     let sourceFingerprint = FileFingerprint.file(at: image)
     let info = try await imageInfo(image)
@@ -240,12 +260,14 @@ struct Installer: Sendable {
       var staging: URL?
       do {
         try Task.checkCancellation()
+        await onStep(.copying)
         let folder = try makeStagingDirectory()
         staging = folder
         let staged = folder.appendingPathComponent(app.lastPathComponent, isDirectory: true)
         try await run(Tool.ditto, [app.path, staged.path], timeout: Timeouts.copy)
         await detach(mountPoint)
         try Task.checkCancellation()
+        await onStep(.checking)
         return .ready(
           try await check(
             staged, source: image, sourceFingerprint: sourceFingerprint, staging: folder,

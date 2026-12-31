@@ -3,35 +3,39 @@
 Install an app from a disk image (`.dmg`) without dragging it to Applications yourself. The idea
 comes from Jeff Schumann's [EasyDMG](https://github.com/jeff-schumann/EasyDMG); no code is reused.
 
-Requires Tuna 0.113 or later and macOS 15 or later.
+The window is adapted from [gambithunt/tuna-extensions](https://github.com/gambithunt/tuna-extensions)
+(MIT; the notice is in `InstallWindow.swift`).
+
+Requires Tuna 0.113 or later and macOS 15 or later. The window uses Liquid Glass on macOS 26 or
+later, and a standard blur on macOS 15.
 
 ## Install App
 
-Select a `.dmg` file and run **Install App**. Easy Installer then works through these steps:
+Select a `.dmg` file and run **Install App**. A small window opens and shows each step:
 
 1. It mounts the image out of sight (read-only, not shown in Finder).
 2. It copies the app to a staging folder and unmounts the image.
 3. It runs the check macOS runs: `codesign --verify --deep --strict` and
    `spctl --assess --type execute`.
 4. It moves the app to the install folder.
-5. It moves the disk image to the Trash and opens the app. The app opening is your sign that the
-   install finished.
+5. It moves the disk image to the Trash and opens the app. The window then closes by itself.
 
-Apps go to the folder in the **Install apps in** setting (default `/Applications`). The install
-runs in the background on Tuna's shelf, which shows why an app was refused, why an image was
-opened by hand, or what went wrong.
+Apps go to the folder in the **Install apps in** setting (default `/Applications`). The window shows
+the app's name, version and developer check. It stays open to say why an app was refused, why an
+image was opened by hand, or what went wrong. Press Esc to cancel; once the app is being moved into
+place, it's too late.
 
-## Replace App
+## Replacing an app
 
-If the install folder already has an app with the same name, nothing moves yet. The shelf shows a
-**Replace** item instead. Press Enter on it to run **Replace App**, and Tuna asks you to confirm.
+If the install folder already has an app with the same name, nothing moves yet. The window shows both
+versions and asks first.
 
-- **Replace:** the installed app goes to the Trash, the new one takes its place, the disk image
+- **Replace (Return):** the installed app goes to the Trash, the new one takes its place, the disk image
   goes to the Trash, and the app opens.
-- **Cancel:** the installed app and the disk image stay where they are, and the staging copy is
+- **Cancel (Esc):** the installed app and the disk image stay where they are, and the staging copy is
   removed.
 
-Your confirmation covers only the copy you reviewed. If the installed app was updated, swapped or
+Your confirmation covers only the copy the window found. If the installed app was updated, swapped or
 removed in the meantime, or an app appeared where there was none, Easy Installer stops without
 moving anything. Run **Install App** again to review what is there now. If a different file has
 taken the disk image's place, the app still installs and that file is kept.
@@ -78,8 +82,10 @@ so macOS still shows its usual first-launch check.
   **App Management** in System Settings → Privacy & Security.
 - Easy Installer doesn't become the app that opens `.dmg` files; you run it from Tuna.
 - Cancelling takes effect when the step in progress finishes, such as copying a large app.
-- A cancelled or failed install removes its staging copy. A copy left behind by a crash, or by a
-  **Replace** item you never confirmed, is removed by the next install once it is a day old.
+- A cancelled or failed install removes its staging copy. A copy left behind by a crash, or by
+  quitting Tuna while the window is open, is removed by the next install once it is a day old.
+- The result doesn't go back to Tuna as an item, and **Install App** needs Tuna's interface, so it
+  can't run silently from the `tuna` CLI.
 
 ## Privacy
 

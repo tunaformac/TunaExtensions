@@ -32,40 +32,19 @@ final class EasyInstallerExtensionTests: XCTestCase {
       declaration.settings.map(\.key), ["InstallFolder", "AllowFromAnywhere"])
     XCTAssertEqual(declaration.compatibility?.minTuna, "0.113")
     XCTAssertEqual(declaration.compatibility?.minTunaKit, "1.22.0")
-    XCTAssertEqual(declaration.defaultActionRankings.map(\.typeID), [.pendingReplacement])
-    XCTAssertEqual(
-      declaration.defaultActionRankings.first?.actions.map(\.actionID), ["replace-app"])
   }
 
   @MainActor
-  func testActionsAreInstallAndReplace() {
-    let actions = EasyInstallerActionsCatalog.makeActions()
-    XCTAssertEqual(actions.map(\.id), ["install-app", "replace-app"])
-    XCTAssertEqual(actions.map(\.title), ["Install App", "Replace App"])
-  }
-
-  @MainActor
-  func testInstallAppRunsOnTheShelfSoMessagesReachThePerson() async throws {
-    let action = EasyInstallerActionsCatalog.makeActions()[0]
+  func testInstallAppOpensTheWindowAndDoesNotHoldTheQueue() async throws {
+    var presented: [URL] = []
+    let actions = EasyInstallerActionsCatalog.makeActions { presented.append($0) }
+    XCTAssertEqual(actions.map(\.id), ["install-app"])
+    XCTAssertEqual(actions.map(\.title), ["Install App"])
     let url = try touch("A.dmg")
-    let result = await action.callback(FileSystemEntity(displayName: "A", url: url, kind: .file), nil)
-    guard case .background(let task) = result else { return XCTFail("Expected a background task") }
-    XCTAssertEqual(task.routing, .shelf)
-  }
-
-  @MainActor
-  func testReplaceAppAcceptsOnlyPendingReplacements() throws {
-    let action = EasyInstallerActionsCatalog.makeActions()[1]
-    let predicate = try XCTUnwrap((action as? PredicateAwareAction)?.subjectPredicate)
-    XCTAssertEqual(action.supportedSubjectTypes, [.pendingReplacement])
-    XCTAssertEqual(action.targetRequirement, .none)
-    let pending = PendingReplacementItem(
-      prepared: sample(assessment: .trusted(source: "Notarized Developer ID")),
-      allowFromAnywhere: false)
-    XCTAssertTrue(predicate(pending))
-    let url = try touch("A.dmg")
-    XCTAssertFalse(predicate(FileSystemEntity(displayName: "A", url: url, kind: .file)))
-    XCTAssertFalse(predicate(nil))
+    let result = await actions[0].callback(
+      FileSystemEntity(displayName: "A", url: url, kind: .file), nil)
+    guard case .success = result else { return XCTFail("Expected to return at once: \(result)") }
+    XCTAssertEqual(presented.map(\.lastPathComponent), ["A.dmg"])
   }
 
   func testSettingsDefaults() {
@@ -110,14 +89,14 @@ final class EasyInstallerExtensionTests: XCTestCase {
     let unidentified = sample(assessment: .unidentified(reason: "not notarized"))
     let refused = sample(assessment: .refused(reason: "The developer's certificate was revoked"))
 
-    XCTAssertNil(EasyInstallerActionsCatalog.refusal(for: trusted, allowFromAnywhere: false))
-    XCTAssertNil(EasyInstallerActionsCatalog.refusal(for: unidentified, allowFromAnywhere: true))
-    let message = EasyInstallerActionsCatalog.refusal(for: unidentified, allowFromAnywhere: false)
+    XCTAssertNil(InstallerMessages.refusal(for: trusted, allowFromAnywhere: false))
+    XCTAssertNil(InstallerMessages.refusal(for: unidentified, allowFromAnywhere: true))
+    let message = InstallerMessages.refusal(for: unidentified, allowFromAnywhere: false)
     XCTAssertEqual(message?.contains("Allow apps from anywhere"), true)
     for allow in [false, true] {
       XCTAssertEqual(
-        EasyInstallerActionsCatalog.refusal(for: refused, allowFromAnywhere: allow),
-        "Not installed. The developer's certificate was revoked.")
+        InstallerMessages.refusal(for: refused, allowFromAnywhere: allow),
+        "The developer's certificate was revoked.")
     }
   }
 
@@ -219,14 +198,16 @@ final class EasyInstallerExtensionTests: XCTestCase {
 
   // MARK: Install flow with a fake shell
 
+  @MainActor
   func testTrustedAppInstallsUnmountsThenTrashesTheImage() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
 
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: false))
+    let model = await install(image, installer, values(folder, allow: false))
     let app = folder.appendingPathComponent("Hello.app", isDirectory: true)
-    XCTAssertEqual(results(completion)?.first?.title, "Hello")
+    XCTAssertEqual(
+      model.state, .installed(note: "Installed in \(folder.path) · Hello.dmg moved to Trash"))
+    XCTAssertEqual(model.prepared?.displayName, "Hello")
     XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
     XCTAssertFalse(shell.calls.contains { $0.hasPrefix("xattr") })
     XCTAssertEqual(workspace.launched, [app])
@@ -237,13 +218,13 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(try stagingContents(), [])
   }
 
+  @MainActor
   func testUnidentifiedAppIsRefusedWhenTheSettingIsOff() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (3, "rejected\nsource=Unnotarized Developer ID\n"))
 
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: false))
-    XCTAssertEqual(failureMessage(completion)?.contains("Allow apps from anywhere"), true)
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(stoppedMessage(model)?.contains("Allow apps from anywhere"), true)
     XCTAssertFalse(
       FileManager.default.fileExists(atPath: folder.appendingPathComponent("Hello.app").path))
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
@@ -252,14 +233,14 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(try stagingContents(), [])
   }
 
+  @MainActor
   func testUnidentifiedAppInstallsAndOpensWhenTheSettingIsOn() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (3, "rejected\nsource=Unnotarized Developer ID\n"))
 
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: true))
+    let model = await install(image, installer, values(folder, allow: true))
     let app = folder.appendingPathComponent("Hello.app", isDirectory: true)
-    XCTAssertNotNil(results(completion))
+    XCTAssertEqual(installedNote(model)?.contains("unidentified developer allowed"), true)
     XCTAssertTrue(
       shell.calls.contains("xattr -dr com.apple.quarantine \(app.path)"), "\(shell.calls)")
     XCTAssertEqual(workspace.trashed, [image])
@@ -282,16 +263,22 @@ final class EasyInstallerExtensionTests: XCTestCase {
     }
   }
 
-  func testCancelledInstallChangesNothingAndCleansUp() async throws {
+  @MainActor
+  func testEscapeWhileWorkingChangesNothingAndCloses() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
-    let task = Task {
-      withUnsafeCurrentTask { $0?.cancel() }
-      return await EasyInstallerActionsCatalog.run(
-        image: image, installer: installer, values: values(folder, allow: true))
-    }
-    let completion = await task.value
-    XCTAssertEqual(failureMessage(completion), "Install cancelled. Nothing was changed.")
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values(folder, allow: true))
+    var closed = 0
+    model.close = { closed += 1 }
+    model.start()
+    model.handle(.enter)
+    XCTAssertEqual(model.state, .working(.opening), "Return does nothing while it works")
+    model.handle(.escape)
+    XCTAssertEqual(model.state, .cancelling)
+    XCTAssertEqual(closed, 0, "the window stays until the running tool has finished")
+    await model.waitForWork()
+    XCTAssertEqual(closed, 1)
     XCTAssertFalse(
       FileManager.default.fileExists(atPath: folder.appendingPathComponent("Hello.app").path))
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
@@ -300,6 +287,74 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertFalse(shell.calls.contains { $0.hasPrefix("ditto") }, "stops before copying")
     XCTAssertTrue(shell.calls.contains { $0.hasPrefix("hdiutil detach") })
     XCTAssertEqual(try stagingContents(), [])
+  }
+
+  @MainActor
+  func testCancellingDuringTheLastCheckInstallsNothing() async throws {
+    let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values(folder, allow: true))
+    shell.onSpctl = { await model.handle(.escape) }
+    model.start()
+    await model.waitForWork()
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: folder.appendingPathComponent("Hello.app").path))
+    XCTAssertEqual(workspace.trashed, [])
+    XCTAssertEqual(workspace.launched, [])
+    XCTAssertEqual(try stagingContents(), [])
+  }
+
+  @MainActor
+  func testTheWindowClosesByItselfOnlyWhenThereIsNothingToRead() async throws {
+    for opens in [true, false] {
+      try? FileManager.default.removeItem(at: root)
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
+        spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+      workspace.launches = opens
+      let model = InstallWindowModel(
+        image: image, installer: installer, values: values(folder, allow: false), closeDelay: .zero)
+      var closed = false
+      model.close = { closed = true }
+      model.start()
+      await model.waitForWork()
+      XCTAssertEqual(closed, opens)
+      XCTAssertEqual(installedNote(model)?.contains("couldn't be opened"), !opens)
+    }
+  }
+
+  func testWindowKeys() {
+    XCTAssertEqual(InstallWindowModel.Key(keyCode: 36, flags: []), .enter)
+    XCTAssertEqual(InstallWindowModel.Key(keyCode: 76, flags: []), .enter)
+    XCTAssertEqual(InstallWindowModel.Key(keyCode: 53, flags: []), .escape)
+    XCTAssertNil(InstallWindowModel.Key(keyCode: 36, flags: .command))
+    XCTAssertNil(InstallWindowModel.Key(keyCode: 0, flags: []))
+  }
+
+  @MainActor
+  func testIconComesFromTheAppItself() throws {
+    let app = try makeApp(in: root, name: "Hello")
+    let plist = app.appendingPathComponent("Contents/Info.plist")
+    let info = try XCTUnwrap(NSMutableDictionary(contentsOf: plist))
+    info["CFBundleIconFile"] = "AppIcon"
+    try info.write(to: plist)
+    let resources = app.appendingPathComponent("Contents/Resources", isDirectory: true)
+    try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+    let image = NSImage(size: NSSize(width: 7, height: 7), flipped: false) { _ in true }
+    try XCTUnwrap(image.tiffRepresentation).write(to: resources.appendingPathComponent("AppIcon.icns"))
+    XCTAssertEqual(InstallWindowModel.icon(of: app).size, NSSize(width: 7, height: 7))
+  }
+
+  @MainActor
+  func testStepsAreReportedInOrder() async throws {
+    let (installer, _, _, folder, image) = try makeDiskImageScenario(
+      spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
+    var steps: [InstallStep] = []
+    _ = try await installer.prepare(source: image, installFolder: folder) { step in
+      await MainActor.run { steps.append(step) }
+    }
+    XCTAssertEqual(steps, [.copying, .checking])
   }
 
   func testLogCategoryNeverContainsFileNames() {
@@ -314,25 +369,25 @@ final class EasyInstallerExtensionTests: XCTestCase {
     }
   }
 
+  @MainActor
   func testRefusedAppIsNeverInstalledEvenWhenAllowed() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (3, "rejected\nsource=Something Else\n"))
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: true))
-    XCTAssertEqual(failureMessage(completion)?.hasPrefix("Not installed."), true)
+    let model = await install(image, installer, values(folder, allow: true))
+    XCTAssertEqual(stoppedMessage(model), "macOS rejected the app (Something Else).")
     XCTAssertEqual(workspace.trashed, [])
   }
 
+  @MainActor
   func testReplacingAnAppWaitsForConfirmation() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
 
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: false))
-    let pending = try XCTUnwrap(results(completion)?.first as? PendingReplacementItem)
-    XCTAssertEqual(pending.title, "Replace Hello")
-    XCTAssertEqual(pending.typeID, .pendingReplacement)
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(model.state, .confirming)
+    XCTAssertEqual(model.prepared?.existingVersion, "0.9")
+    XCTAssertEqual(model.prepared?.version, "1.0")
     XCTAssertEqual(version(of: old), "0.9", "installed app untouched")
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
     XCTAssertEqual(workspace.trashed, [])
@@ -340,42 +395,43 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(try stagingContents().count, 1, "staged app kept for the confirmation")
   }
 
-  func testConfirmedReplacementTrashesTheOldAppThenInstalls() async throws {
+  @MainActor
+  func testReturnReplacesTheOldAppOnce() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
-    let session = try await replacementSession(installer: installer, folder: folder, image: image)
-    XCTAssertTrue(session.presentation.isDestructive)
-    XCTAssertEqual(session.presentation.confirmButtonTitle, "Replace")
-    XCTAssertEqual(
-      session.presentation.sections.first?.rows.first?.detail,
-      "Version 0.9, replaced by version 1.0")
+    let model = await install(image, installer, values(folder, allow: false))
 
-    let response = await session.handler(
-      .confirm(selectedRowIDs: session.presentation.allRowIDs))
-    guard case .background(let task) = response else {
-      return XCTFail("Expected the install to run in the background")
-    }
-    XCTAssertEqual(task.routing, .shelf)
-    XCTAssertEqual(workspace.trashed, [], "nothing moves before the task runs")
-
-    let installed = await task.work()
-    XCTAssertEqual(
-      results(installed)?.first?.detail?.contains("old version moved to Trash"), true)
+    model.handle(.enter)
+    XCTAssertEqual(model.state, .working(.installing))
+    model.handle(.enter)
+    model.handle(.escape)
+    XCTAssertEqual(model.state, .working(.installing), "nothing to cancel while files move")
+    await model.waitForWork()
+    XCTAssertEqual(installedNote(model)?.contains("old version moved to Trash"), true)
     XCTAssertEqual(version(of: old), "1.0")
     XCTAssertEqual(workspace.trashed, [old, image])
     XCTAssertEqual(workspace.launched, [old])
     XCTAssertEqual(try stagingContents(), [])
   }
 
+  @MainActor
   func testCancelledReplacementKeepsTheInstalledAppAndImage() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
-    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    let model = await install(image, installer, values(folder, allow: false))
+    // The real window calls windowClosed() however it closes.
+    var closed = false
+    model.close = { [unowned model] in
+      closed = true
+      model.windowClosed()
+    }
 
-    let response = await session.handler(.cancel)
-    if case .background = response { XCTFail("Cancelling must not install") }
+    model.handle(.escape)
+    XCTAssertTrue(closed)
+    model.handle(.enter)
+    await model.waitForWork()
     XCTAssertEqual(version(of: old), "0.9")
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
     XCTAssertEqual(workspace.trashed, [])
@@ -383,6 +439,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertEqual(try stagingContents(), [], "staged copy removed")
   }
 
+  @MainActor
   func testConfirmingAfterTheInstalledAppWasUpdatedChangesNothing() async throws {
     try await assertConfirmingStops { app in
       try FileManager.default.moveItem(at: app, to: self.root.appendingPathComponent("Aside.app"))
@@ -390,14 +447,14 @@ final class EasyInstallerExtensionTests: XCTestCase {
     } check: { app, installer, image in
       XCTAssertEqual(self.version(of: app), "2.0")
       // Running Install App again reviews the copy that is there now.
-      let session = try await self.replacementSession(
-        installer: installer, folder: app.deletingLastPathComponent(), image: image)
-      XCTAssertEqual(
-        session.presentation.sections.first?.rows.first?.detail,
-        "Version 2.0, replaced by version 1.0")
+      let model = await self.install(
+        image, installer, self.values(app.deletingLastPathComponent(), allow: false))
+      XCTAssertEqual(model.state, .confirming)
+      XCTAssertEqual(model.prepared?.existingVersion, "2.0")
     }
   }
 
+  @MainActor
   func testConfirmingAfterASameVersionSwapChangesNothing() async throws {
     try await assertConfirmingStops { app in
       // Same version and dates, but a different copy.
@@ -410,6 +467,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     }
   }
 
+  @MainActor
   func testConfirmingAfterAnInPlaceUpdateChangesNothing() async throws {
     try await assertConfirmingStops { app in
       // Written into the existing file, so only its size and date differ.
@@ -425,6 +483,7 @@ final class EasyInstallerExtensionTests: XCTestCase {
     }
   }
 
+  @MainActor
   func testConfirmingAfterTheInstalledAppWasRemovedInstallsNothing() async throws {
     try await assertConfirmingStops { app in
       try FileManager.default.moveItem(at: app, to: self.root.appendingPathComponent("Aside.app"))
@@ -441,37 +500,48 @@ final class EasyInstallerExtensionTests: XCTestCase {
     XCTAssertFalse(prepared.replacesExisting)
     let appeared = try makeApp(in: folder, name: "Hello", version: "2.0")
 
-    let completion = await EasyInstallerActionsCatalog.finish(
-      prepared, installer: installer, allowFromAnywhere: false)
-    XCTAssertEqual(failureMessage(completion)?.contains("nothing was moved"), true)
+    do {
+      _ = try await installer.install(
+        prepared, allowUnidentified: false, openAfterInstall: true, trashSource: true)
+      XCTFail("replaced an app nobody reviewed")
+    } catch {
+      XCTAssertEqual(
+        error as? InstallerError,
+        .destinationChanged(name: "Hello.app", folder: folder.path))
+    }
     XCTAssertEqual(version(of: appeared), "2.0")
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
     XCTAssertEqual(workspace.trashed, [])
     XCTAssertEqual(workspace.launched, [])
-    XCTAssertEqual(try stagingContents(), [])
   }
 
+  @MainActor
   func testADifferentImageAtTheSamePathIsKept() async throws {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let old = try makeApp(in: folder, name: "Hello", version: "0.9")
-    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    let model = await install(image, installer, values(folder, allow: false))
     try FileManager.default.moveItem(at: image, to: root.appendingPathComponent("Aside.dmg"))
     try Data("another image".utf8).write(to: image)
 
-    let installed = try await confirm(session)
-    XCTAssertEqual(results(installed)?.first?.detail?.contains("Hello.dmg changed since"), true)
+    model.handle(.enter)
+    await model.waitForWork()
+    XCTAssertEqual(installedNote(model)?.contains("Hello.dmg changed since"), true)
     XCTAssertEqual(version(of: old), "1.0", "the reviewed app still installs")
     XCTAssertEqual(try Data(contentsOf: image), Data("another image".utf8))
     XCTAssertEqual(workspace.trashed, [old])
   }
 
+  @MainActor
   func testLicenseAgreementOpensTheImageInstead() async throws {
     let (installer, shell, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, ""), license: true)
-    let outcome = try await installer.prepare(source: image, installFolder: folder)
-    guard case .openedManually(let reason) = outcome else { return XCTFail("\(outcome)") }
-    XCTAssertEqual(reason, "It shows a license agreement")
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(
+      model.state,
+      .stopped(
+        title: "Finish by Hand",
+        message: "It shows a license agreement, so Easy Installer opened Hello.dmg for you."))
     XCTAssertEqual(workspace.opened, [image])
     XCTAssertFalse(shell.calls.contains { $0.hasPrefix("hdiutil attach") })
   }
@@ -601,8 +671,9 @@ final class EasyInstallerExtensionTests: XCTestCase {
 
   // MARK: Helpers
 
-  /// Opens the review for Hello 0.9 → 1.0, applies `change` to the installed app while the review
-  /// is open, confirms, and expects nothing to be trashed, installed or launched.
+  /// Asks to replace Hello 0.9 with 1.0, applies `change` to the installed app while the window waits,
+  /// confirms, and expects nothing to be trashed, installed or launched.
+  @MainActor
   private func assertConfirmingStops(
     after change: (URL) throws -> Void,
     check: (URL, Installer, URL) async throws -> Void
@@ -610,11 +681,13 @@ final class EasyInstallerExtensionTests: XCTestCase {
     let (installer, _, workspace, folder, image) = try makeDiskImageScenario(
       spctl: (0, "accepted\nsource=Notarized Developer ID\n"))
     let app = try makeApp(in: folder, name: "Hello", version: "0.9", executable: "original")
-    let session = try await replacementSession(installer: installer, folder: folder, image: image)
+    let model = await install(image, installer, values(folder, allow: false))
+    XCTAssertEqual(model.state, .confirming)
     try change(app)
 
-    let completion = try await confirm(session)
-    XCTAssertEqual(failureMessage(completion)?.contains("nothing was moved"), true)
+    model.handle(.enter)
+    await model.waitForWork()
+    XCTAssertEqual(stoppedMessage(model)?.contains("nothing was moved"), true)
     XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "image kept")
     XCTAssertEqual(workspace.trashed, [])
     XCTAssertEqual(workspace.launched, [])
@@ -622,33 +695,16 @@ final class EasyInstallerExtensionTests: XCTestCase {
     try await check(app, installer, image)
   }
 
-  /// Confirms a review and runs the background task it returns.
-  private func confirm(_ session: ActionReviewSession) async throws -> CommandTaskCompletion {
-    let response = await session.handler(
-      .confirm(selectedRowIDs: session.presentation.allRowIDs))
-    guard case .background(let task) = response else {
-      XCTFail("Expected the install to run in the background")
-      throw CancellationError()
-    }
-    return await task.work()
-  }
-
-  /// Runs Install App over an existing app and opens the Replace App confirmation.
-  private func replacementSession(installer: Installer, folder: URL, image: URL) async throws
-    -> ActionReviewSession
-  {
-    let completion = await EasyInstallerActionsCatalog.run(
-      image: image, installer: installer, values: values(folder, allow: false))
-    let pending = try XCTUnwrap(results(completion)?.first as? PendingReplacementItem)
-    let action = await MainActor.run {
-      EasyInstallerActionsCatalog.replaceAppAction(installer: installer)
-    }
-    let result = await action.callback(pending, nil)
-    guard case .review(let session) = result else {
-      XCTFail("Expected Tuna's confirmation")
-      throw CancellationError()
-    }
-    return session
+  /// Runs an install the way the window does, until it finishes, stops or asks.
+  @MainActor
+  private func install(
+    _ image: URL, _ installer: Installer, _ values: EasyInstallerSettings.Values
+  ) async -> InstallWindowModel {
+    let model = InstallWindowModel(
+      image: image, installer: installer, values: values, closeDelay: .zero)
+    model.start()
+    await model.waitForWork()
+    return model
   }
 
   private func version(of app: URL) -> String? {
@@ -660,13 +716,15 @@ final class EasyInstallerExtensionTests: XCTestCase {
       installFolder: folder, allowFromAnywhere: allow)
   }
 
-  private func results(_ completion: CommandTaskCompletion) -> [CatalogItem]? {
-    if case .success(let results) = completion.disposition { return results }
+  @MainActor
+  private func installedNote(_ model: InstallWindowModel) -> String? {
+    if case .installed(let note) = model.state { return note }
     return nil
   }
 
-  private func failureMessage(_ completion: CommandTaskCompletion) -> String? {
-    if case .failure(let message) = completion.disposition { return message }
+  @MainActor
+  private func stoppedMessage(_ model: InstallWindowModel) -> String? {
+    if case .stopped("Not Installed", let message) = model.state { return message }
     return nil
   }
 
@@ -753,6 +811,7 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
   var license = false
   var encrypted = false
   var spctl = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "accepted")
+  var onSpctl: (@Sendable () async -> Void)?
   var codesign = CLIProcessResult(exitCode: 0, standardOutput: "", standardError: "")
 
   var calls: [String] { lock.withLock { recorded } }
@@ -781,7 +840,9 @@ final class FakeShell: InstallerShell, @unchecked Sendable {
       try FileManager.default.copyItem(atPath: paths[0], toPath: paths[1])
       return ok
     case ("codesign", _): return codesign
-    case ("spctl", _): return spctl
+    case ("spctl", _):
+      await onSpctl?()
+      return spctl
     default: return ok
     }
   }
@@ -793,6 +854,7 @@ final class FakeWorkspace: @unchecked Sendable {
   private var launchedURLs: [URL] = []
   private var trashedURLs: [URL] = []
   var trashFolder: URL?
+  var launches = true
 
   var opened: [URL] { lock.withLock { openedURLs } }
   var launched: [URL] { lock.withLock { launchedURLs } }
@@ -801,7 +863,7 @@ final class FakeWorkspace: @unchecked Sendable {
   var workspace: InstallerWorkspace {
     InstallerWorkspace(
       open: { url in self.lock.withLock { self.openedURLs.append(url) }; return true },
-      launchApp: { url in self.lock.withLock { self.launchedURLs.append(url) }; return true },
+      launchApp: { url in self.lock.withLock { self.launchedURLs.append(url) }; return self.launches },
       // Moves into a test folder, never the real Trash.
       trash: { url in
         let folder = try XCTUnwrap(self.trashFolder)
