@@ -325,6 +325,13 @@ final class MoleExtensionTests: XCTestCase {
     XCTAssertNotNil(reviewed)
     XCTAssertEqual(FileIdentity(app.path), reviewed)
 
+    try Data().write(to: app.appendingPathComponent("Contents/.DS_Store"))
+    XCTAssertEqual(FileIdentity(app.path), reviewed, "Finder's own files don't count")
+    try Data("x".utf8).write(to: app.appendingPathComponent("Contents/Added"))
+    XCTAssertNotEqual(FileIdentity(app.path), reviewed, "Any file inside the app counts")
+    try FileManager.default.removeItem(at: app.appendingPathComponent("Contents/Added"))
+    XCTAssertEqual(FileIdentity(app.path), reviewed)
+
     try writeVersion("2.0")
     XCTAssertThrowsError(try MoleFiles.trash(app.path, reviewed: reviewed) { _ in true }, "Updated in place")
     try install("0.9")

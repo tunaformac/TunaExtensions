@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 
 /// One particular copy of a file or app, so a later step can tell whether something else has taken its
@@ -25,22 +26,49 @@ struct FileIdentity: Sendable, Equatable {
   }
 
   private var item: Entry
-  /// The parts of an app that an update in place rewrites.
-  private var parts: [Entry?] = []
-  private var version: String?
+  /// Covers every file, folder and link inside an app. `.DS_Store` is left out, because Finder writes it.
+  private var contents: [UInt64]?
 
   /// Nil when nothing exists at `path`.
   init?(_ path: String) {
     guard let item = Entry(path) else { return nil }
     self.item = item
     guard path.lowercased().hasSuffix(".app") else { return }
-    let contents = path + "/Contents"
-    let info = NSDictionary(contentsOfFile: contents + "/Info.plist")
-    let executable = info?["CFBundleExecutable"] as? String ?? ""
-    parts = ["", "/Info.plist", "/_CodeSignature/CodeResources", "/MacOS/" + executable]
-      .map { Entry(contents + $0) }
-    version = ["CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion"]
-      .map { info?[$0] as? String ?? "" }.joined(separator: " ")
+    contents = Self.contents(of: path)
+  }
+}
+
+extension FileIdentity {
+  /// Adds up one hash per item, so the order the folder is read in doesn't matter. `fts` is much faster
+  /// here than `FileManager`, and large apps have tens of thousands of files.
+  private static func contents(of folder: String) -> [UInt64]? {
+    guard let root = strdup(folder) else { return nil }
+    defer { free(root) }
+    var roots: [UnsafeMutablePointer<CChar>?] = [root, nil]
+    guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return nil }
+    defer { fts_close(tree) }
+    var sum = [UInt64](repeating: 0, count: 4)
+    while let entry = fts_read(tree) {
+      let info = Int32(entry.pointee.fts_info)
+      if info == FTS_DP { continue }
+      let path = String(cString: entry.pointee.fts_path)
+      if path.hasSuffix("/.DS_Store") { continue }
+      var hash = SHA256()
+      hash.update(data: Data(path.dropFirst(folder.count).utf8))
+      var values: [Int64] = [Int64(info)]
+      if let stat = entry.pointee.fts_statp?.pointee, info != FTS_NS {
+        values += [Int64(stat.st_dev), Int64(bitPattern: stat.st_ino)]
+        // A folder's own size and date change with `.DS_Store`.
+        if info != FTS_D {
+          values += [stat.st_size, Int64(stat.st_mtimespec.tv_sec), Int64(stat.st_mtimespec.tv_nsec)]
+        }
+      }
+      values.withUnsafeBytes { hash.update(bufferPointer: $0) }
+      hash.finalize().withUnsafeBytes { digest in
+        for index in sum.indices { sum[index] &+= digest.loadUnaligned(fromByteOffset: index * 8, as: UInt64.self) }
+      }
+    }
+    return sum
   }
 }
 

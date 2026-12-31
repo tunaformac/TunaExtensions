@@ -59,7 +59,7 @@ something; click it, or use Tab and Space with keyboard navigation turned on in 
   the result can differ a little from the preview. Files Mole lists but doesn't clean say "Not cleaned".
 - **Everything else goes to the Trash.** The space is free once you empty it. The extension moves
   only the items the dialog lists. If a file or app was updated or swapped since the dialog opened, it
-  stays and the window says so. Changes inside a folder aren't checked. It refuses folders macOS depends on, such as Documents or
+  stays and the window says so. Changes inside a folder that isn't an app aren't checked. It refuses folders macOS depends on, such as Documents or
   Library.
 - **Uninstall App** asks Mole which files belong to the app. If the app is open, it is asked to quit
   first; if it doesn't, nothing is removed. If the app itself can't be moved, its files stay too.

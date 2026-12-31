@@ -595,9 +595,11 @@ final class MoleWindowModel {
       message += " It is in cloud storage, so it also disappears from your other devices."
     }
     let paths = rows.compactMap(\.path)
+    var reviewed: [String: FileIdentity] = [:]
+    for path in paths { reviewed[path] = services.identify(path) }
     ask(
       rows.count == 1 ? "Trash \(first.title)?" : "Trash \(rows.count) Items?", message,
-      lines: paths.map(MoleText.abbreviated), button: "Move to Trash", .trash(rows), paths: paths)
+      lines: paths.map(MoleText.abbreviated), button: "Move to Trash", .trash(rows), reviewed: reviewed)
   }
 
   /// Everything the list shows, except cloud folders: those go one at a time.
@@ -626,9 +628,15 @@ final class MoleWindowModel {
         // Mole exits with an error code after some previews; the plan itself is what counts.
         let output = try await services.run(try mole(), ["uninstall", "--dry-run", name], 180, nil)
         let plan = try UninstallPlan.parse(output.everything, appPath: path)
+        // Off the main thread: a large app has tens of thousands of files to look at.
+        let reviewed = await Task.detached { [services] in
+          Dictionary(
+            plan.items.compactMap { item in services.identify(item.path).map { (item.path, $0) } },
+            uniquingKeysWith: { first, _ in first })
+        }.value
         busy = nil
         update(.uninstall) { $0.phase = .ready }
-        askToUninstall(app, plan)
+        askToUninstall(app, plan, reviewed)
       } catch {
         busy = nil
         update(.uninstall) {
@@ -639,7 +647,9 @@ final class MoleWindowModel {
     }
   }
 
-  private func askToUninstall(_ app: MoleRow, _ plan: UninstallPlan) {
+  private func askToUninstall(
+    _ app: MoleRow, _ plan: UninstallPlan, _ reviewed: [String: FileIdentity]
+  ) {
     // The window may have closed or moved on while Mole was looking.
     guard tool == .uninstall, tasks[.uninstall] != nil, let path = app.path else { return }
     var message = "\(MoleText.size(plan.bytes)) moves to the Trash, including the app's data."
@@ -652,15 +662,13 @@ final class MoleWindowModel {
       "Uninstall \(app.title)?", message,
       lines: plan.items.map {
         MoleText.abbreviated($0.path) + ($0.bytes > 0 ? " · \(MoleText.size($0.bytes))" : "")
-      }, button: "Uninstall", .uninstall(app, plan), paths: plan.items.map(\.path))
+      }, button: "Uninstall", .uninstall(app, plan), reviewed: reviewed)
   }
 
   private func ask(
     _ title: String, _ message: String, lines: [String] = [], button: String, _ operation: Operation,
-    paths: [String] = []
+    reviewed: [String: FileIdentity] = [:]
   ) {
-    var reviewed: [String: FileIdentity] = [:]
-    for path in paths { reviewed[path] = services.identify(path) }
     confirmation = Confirmation(
       tool: tool, title: title, message: message, lines: lines, button: button, operation: operation,
       reviewed: reviewed)
